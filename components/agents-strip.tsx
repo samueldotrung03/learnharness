@@ -19,8 +19,9 @@ import { useSettingsSaved } from "@/components/settings-signal";
  *
  * Data — nothing new is polled; every source already exists:
  *  - Prober / Teacher: the chat's own turn state (busy) + phase.
- *  - PDF reader / Researcher / Demo builder / Visual maker: this chat's
- *    job records (JobsContext, refreshed on jobs-changed).
+ *  - PDF reader / Researcher / Demo builder / Visual maker / Plugin: this
+ *    chat's job records (JobsContext, refreshed on jobs-changed). Plugin
+ *    background jobs (0.6.1) share one node; the hover names the plugin.
  *  - Extractor / Auditor: this chat's extraction run in GET /api/activity
  *    (re-read on activity-changed), phase "extracting" / "auditing".
  * Model + thinking for the hover resolve through the same core chain the
@@ -37,6 +38,7 @@ export type NodeId =
 	| "research"
 	| "demo"
 	| "visual"
+	| "plugin"
 	| "extractor"
 	| "auditor";
 
@@ -48,10 +50,11 @@ const NODES: ReadonlyArray<{ id: NodeId; label: string; x: number; y: number; w:
 	{ id: "learner", label: "You", x: 6, y: 62, w: 62 },
 	{ id: "prober", label: "Prober", x: 96, y: 62, w: 86 },
 	{ id: "teacher", label: "Teacher", x: 212, y: 62, w: 92 },
-	{ id: "pdf", label: "PDF reader", x: 396, y: 16, w: 118 },
-	{ id: "research", label: "Researcher", x: 396, y: 52, w: 118 },
-	{ id: "demo", label: "Demo builder", x: 396, y: 88, w: 118 },
-	{ id: "visual", label: "Visual maker", x: 396, y: 124, w: 118 },
+	{ id: "pdf", label: "PDF reader", x: 396, y: 14, w: 118 },
+	{ id: "research", label: "Researcher", x: 396, y: 46, w: 118 },
+	{ id: "demo", label: "Demo builder", x: 396, y: 78, w: 118 },
+	{ id: "visual", label: "Visual maker", x: 396, y: 110, w: 118 },
+	{ id: "plugin", label: "Plugin", x: 396, y: 142, w: 118 },
 	{ id: "extractor", label: "Extractor", x: 150, y: 138, w: 96 },
 	{ id: "auditor", label: "Auditor", x: 278, y: 138, w: 86 },
 ];
@@ -67,11 +70,12 @@ const EDGES: ReadonlyArray<{ from: NodeId; to: NodeId }> = [
 	{ from: "teacher", to: "research" },
 	{ from: "teacher", to: "demo" },
 	{ from: "teacher", to: "visual" },
+	{ from: "teacher", to: "plugin" },
 	{ from: "teacher", to: "extractor" },
 	{ from: "extractor", to: "auditor" },
 ];
 
-const JOB_NODE: Record<JobKind, NodeId> = { pdf: "pdf", research: "research", demo: "demo", visual: "visual" };
+const JOB_NODE: Record<JobKind, NodeId> = { pdf: "pdf", research: "research", demo: "demo", visual: "visual", plugin: "plugin" };
 const NODE_ROLE: Partial<Record<NodeId, Role>> = {
 	pdf: "pdfReader",
 	research: "researcher",
@@ -125,10 +129,10 @@ export function agentNodeStates({
 	turnStart: number | null;
 	jobs: readonly JobRecord[];
 	extractions: readonly ActivityExtractionRow[];
-}): { state: Record<NodeId, NodeState>; since: Partial<Record<NodeId, number>>; model: Partial<Record<NodeId, string>> } {
+}): { state: Record<NodeId, NodeState>; since: Partial<Record<NodeId, number>>; model: Partial<Record<NodeId, string>>; pluginName?: string } {
 	const state: Record<NodeId, NodeState> = {
 		learner: "idle", prober: "idle", teacher: "idle", pdf: "idle", research: "idle",
-		demo: "idle", visual: "idle", extractor: "idle", auditor: "idle",
+		demo: "idle", visual: "idle", plugin: "idle", extractor: "idle", auditor: "idle",
 	};
 	const since: Partial<Record<NodeId, number>> = {};
 	const model: Partial<Record<NodeId, string>> = {};
@@ -161,6 +165,10 @@ export function agentNodeStates({
 		const id = JOB_NODE[kind];
 		if (state[id] !== "running" && job.status === "error") state[id] = "error";
 	}
+	// The plugin node's hover names the plugin: the newest running plugin
+	// job, else the latest one.
+	const pluginJob = jobs.filter((j) => j.kind === "plugin" && j.status === "running").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? latest.get("plugin");
+	const pluginName = pluginJob?.plugin ? pluginJob.plugin.label ?? pluginJob.plugin.pluginId : undefined;
 
 	for (const run of extractions) {
 		const id: NodeId | null = run.phase === "extracting" ? "extractor" : run.phase === "auditing" ? "auditor" : null;
@@ -168,7 +176,7 @@ export function agentNodeStates({
 		state[id] = "running";
 		since[id] = Math.min(since[id] ?? run.startedAt, run.startedAt);
 	}
-	return { state, since, model };
+	return { state, since, model, ...(pluginName ? { pluginName } : {}) };
 }
 
 export function AgentsStrip({
@@ -248,6 +256,7 @@ export function AgentsStrip({
 		if (id === "learner") return view.state.learner === "running" ? "You · your turn" : "You · waiting for the agent";
 		const st = view.state[id];
 		const status = st === "running" ? `running ${view.since[id] !== undefined ? elapsed(view.since[id]!, now) : ""}`.trim() : st === "error" ? "last run failed" : "idle";
+		if (id === "plugin") return [label, view.pluginName, view.model.plugin, status].filter(Boolean).join(" · ");
 		let spec: { provider: string; id: string; thinkingLevel?: string } | null | undefined;
 		if (id === "prober" || id === "teacher") {
 			const turnPlanning = id === "teacher" && planning;

@@ -3,7 +3,6 @@ import path from "node:path";
 import type { PiEngine } from "./models.ts";
 import { pdfExtract } from "./subagents/pdf-ops.ts";
 import { runSubagent } from "./subagents/pi-run.ts";
-import { withBgLlmSlot } from "./subagents/bg-llm-semaphore.ts";
 import { slideDeckDir, slidePng } from "./slides.ts";
 
 /**
@@ -119,7 +118,8 @@ export function parseKeynotes(reply: string): Map<number, string> {
 }
 
 /** The production describer: the Vision role's engine, one request per
- *  batch, inside the shared background-model pool. */
+ *  batch. runSubagent queues each request through the shared worker
+ *  admission pool (worker-request-admission.ts), like the PDF reader. */
 export function visionDescriber(engine: PiEngine): KeynoteDescriber {
 	return async (slides, signal) => {
 		const content = [
@@ -129,16 +129,14 @@ export function visionDescriber(engine: PiEngine): KeynoteDescriber {
 				{ type: "image" as const, data: s.png.toString("base64"), mimeType: "image/png" },
 			]),
 		];
-		const { text } = await withBgLlmSlot(signal, () =>
-			runSubagent([], {
-				role: "pdfReader",
-				engine,
-				systemPrompt: KEYNOTE_PROMPT,
-				messages: [{ role: "user", content, timestamp: Date.now() }],
-				maxTurns: 1,
-				abortSignal: signal,
-			}),
-		);
+		const { text } = await runSubagent([], {
+			role: "pdfReader",
+			engine,
+			systemPrompt: KEYNOTE_PROMPT,
+			messages: [{ role: "user", content, timestamp: Date.now() }],
+			maxTurns: 1,
+			abortSignal: signal,
+		});
 		return parseKeynotes(text);
 	};
 }

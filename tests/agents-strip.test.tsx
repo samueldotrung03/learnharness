@@ -63,6 +63,20 @@ describe("agentNodeStates", () => {
 		assert.equal(agentNodeStates({ ...base, jobs: failedThenRunning }).state.demo, "running");
 	});
 
+	it("plugin background jobs light the Plugin node and name the plugin", () => {
+		const plugin = (status: JobRecord["status"], createdAt: string, label?: string): JobRecord => ({
+			...job("plugin", status, createdAt),
+			plugin: { pluginId: "coding-questions", toolName: "run_code", workerId: "w", requestId: "r", ...(label ? { label } : {}) },
+		});
+		const running = agentNodeStates({ ...base, jobs: [plugin("running", "2026-11-18T06:00:00.000Z", "Run code")] });
+		assert.equal(running.state.plugin, "running");
+		assert.equal(running.pluginName, "Run code");
+		const failed = agentNodeStates({ ...base, jobs: [plugin("error", "2026-11-18T06:00:00.000Z")] });
+		assert.equal(failed.state.plugin, "error");
+		assert.equal(failed.pluginName, "coding-questions", "falls back to the plugin id");
+		assert.equal(agentNodeStates(base).pluginName, undefined);
+	});
+
 	it("extraction phases light the extractor or the auditor", () => {
 		assert.equal(agentNodeStates({ ...base, extractions: [{ chatId: "c", phase: "extracting", startedAt: 1 }] }).state.extractor, "running");
 		const auditing = agentNodeStates({ ...base, extractions: [{ chatId: "c", phase: "auditing", startedAt: 1 }] });
