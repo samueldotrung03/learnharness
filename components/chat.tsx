@@ -40,6 +40,7 @@ import {
 	isProviderKeyRefusal,
 	firstSourceTextParts,
 	cliContextWindowOf,
+	latestShownSlide,
 	messageAnchorId,
 	textPartMessageId,
 	kbdEventForAction as kbdEventForChat,
@@ -50,9 +51,10 @@ import {
 } from "@/src/core";
 import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
+import { SLIDE_FOCUS_EVENT, SlidePanel, type SlideFocusDetail } from "@/components/slide-panel";
 import { MermaidOverlay, SessionMermaidContext } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, DumbbellIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, DumbbellIcon, PresentationIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { SessionFind } from "@/components/session-find";
@@ -886,6 +888,29 @@ export function Chat({
 	// (invisible, clickable) button in the bottom-right whenever a question
 	// was pending with no plan yet (owner report, UI round 2026-10-01).
 	const hasPlan = useMemo(() => planExists(messages), [messages]);
+	// Lecture slides (show_slide): the panel follows the latest shown slide.
+	// A newly shown slide reopens it and drops any browsing focus — the
+	// lesson moved, so the panel moves with it. A slide card's panel button
+	// focuses its page (SLIDE_FOCUS_EVENT).
+	const currentSlide = useMemo(() => latestShownSlide(messages), [messages]);
+	const currentSlideKey = currentSlide ? `${currentSlide.path}#${currentSlide.page}` : null;
+	const [slidesOpen, setSlidesOpen] = useState(true);
+	const [slideFocus, setSlideFocus] = useState<SlideFocusDetail | null>(null);
+	useEffect(() => {
+		if (!currentSlideKey) return;
+		setSlideFocus(null);
+		setSlidesOpen(true);
+	}, [currentSlideKey]);
+	useEffect(() => {
+		const onFocus = (e: Event) => {
+			const detail = (e as CustomEvent<SlideFocusDetail>).detail;
+			if (!detail) return;
+			setSlideFocus(detail);
+			setSlidesOpen(true);
+		};
+		window.addEventListener(SLIDE_FOCUS_EVENT, onFocus);
+		return () => window.removeEventListener(SLIDE_FOCUS_EVENT, onFocus);
+	}, []);
 	// The coverage ring's refresh chain (extraction-UX redesign): bumped at
 	// turn settle — the moment this session's uncovered mass changes.
 	const [coverageTick, setCoverageTick] = useState(0);
@@ -1372,6 +1397,26 @@ export function Chat({
 						</button>
 </Hint>
 					)}
+					{/* The slides chip: shows/hides the slide panel once the lesson
+					    has shown a slide (wide screens; narrow ones keep the
+					    inline cards only). */}
+					{currentSlide && (
+						<Hint label={slidesOpen ? "Hide the slide panel" : "Show the slide panel"} side="bottom">
+<button
+							type="button"
+							data-testid="slides-chip"
+							aria-pressed={slidesOpen}
+							onClick={(e) => {
+								blurAfterPointerClick(e);
+								setSlidesOpen((open) => !open);
+							}}
+							className="lh-no-drag hidden shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground lg:flex"
+						>
+							<PresentationIcon className="size-3.5 text-primary" aria-hidden />
+							Slides
+						</button>
+</Hint>
+					)}
 					{/* The extraction ring (owner-locked redesign, 2026-09-24): fills
 					    with uncovered vs the chunk threshold, pulses while a run is in
 					    flight, vanishes when the graph is off. Click → the exact
@@ -1775,6 +1820,15 @@ export function Chat({
 					}}
 				/>
 				</Conversation>
+				{currentSlide && slidesOpen && (
+					<SlidePanel
+						chatId={chatId}
+						current={currentSlide}
+						focus={slideFocus}
+						onFocus={setSlideFocus}
+						onClose={() => setSlidesOpen(false)}
+					/>
+				)}
 
 				{/* The session-scoped focuses (chrome-melt wave, 2026-09-19): mounted
 				    INSIDE the session area — absolute inset-0 siblings of the scroller,
