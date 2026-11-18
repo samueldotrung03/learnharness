@@ -24,9 +24,14 @@ function job(kind: JobRecord["kind"], status: JobRecord["status"], createdAt: st
 const base = { busy: false, failedTurn: false, conversationNode: "teacher" as const, turnStart: null, jobs: [], extractions: [] };
 
 describe("agentNodeStates", () => {
-	it("everything idle when nothing runs", () => {
+	it("with no turn running, only \"You\" is lit (the lesson waits on the learner)", () => {
 		const { state } = agentNodeStates(base);
-		assert.ok(Object.values(state).every((s) => s === "idle"));
+		assert.equal(state.learner, "running");
+		assert.ok(Object.entries(state).every(([id, s]) => id === "learner" || s === "idle"));
+	});
+
+	it("\"You\" dims while a conversation turn runs", () => {
+		assert.equal(agentNodeStates({ ...base, busy: true }).state.learner, "idle");
 	});
 
 	it("a running turn lights the phase's conversation agent", () => {

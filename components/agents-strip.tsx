@@ -13,7 +13,8 @@ import { useSettingsSaved } from "@/components/settings-signal";
  * small node graph at the top of the right-hand column. Every node lights
  * (glow + pulse in the primary color) while its agent works, and the
  * dashed line from the agent that started it animates toward it; idle
- * nodes dim. A node turns red when its last run in this lesson failed,
+ * nodes dim. "You" lights whenever no conversation turn is running (the
+ * lesson is waiting on the learner). A node turns red when its last run in this lesson failed,
  * until it runs again. Hover: model, thinking level, elapsed time.
  *
  * Data — nothing new is polled; every source already exists:
@@ -135,8 +136,11 @@ export function agentNodeStates({
 	if (busy) {
 		state[conversationNode] = "running";
 		if (turnStart !== null) since[conversationNode] = turnStart;
-	} else if (failedTurn) {
-		state[conversationNode] = "error";
+	} else {
+		// No conversation turn in flight: the lesson waits on the learner
+		// (reading, answering a check, writing a reply) — "You" lights.
+		state.learner = "running";
+		if (failedTurn) state[conversationNode] = "error";
 	}
 
 	// Jobs: the latest record per kind decides running / error.
@@ -241,7 +245,7 @@ export function AgentsStrip({
 	);
 
 	function hintFor(id: NodeId, label: string): string {
-		if (id === "learner") return "You";
+		if (id === "learner") return view.state.learner === "running" ? "You · your turn" : "You · waiting for the agent";
 		const st = view.state[id];
 		const status = st === "running" ? `running ${view.since[id] !== undefined ? elapsed(view.since[id]!, now) : ""}`.trim() : st === "error" ? "last run failed" : "idle";
 		let spec: { provider: string; id: string; thinkingLevel?: string } | null | undefined;
