@@ -190,3 +190,17 @@ export function phaseAt3Lh(messages: readonly LhMessage[], upToIndex?: number): 
 	}
 	return phase;
 }
+
+/** PLANNING TURN (owner, 2026-11-17): a turn that starts in the plan phase
+ *  BEFORE the plan first lands on the map (no successful plan_init result
+ *  yet — the same success test plan-blocks applies). These turns ride the
+ *  strong slot's planThinkingLevel; the go-ahead and change requests after
+ *  the plan is presented do not. Practice sessions never plan. */
+export function isPlanningTurn(messages: readonly LhMessage[]): boolean {
+	if (phaseAt3Lh(messages) !== "plan") return false;
+	for (const m of messages) {
+		const r = m as { role?: string; toolName?: string; details?: unknown };
+		if (r.role === "toolResult" && r.toolName === "plan_init" && (r.details as { ok?: unknown } | undefined)?.ok === true) return false;
+	}
+	return true;
+}

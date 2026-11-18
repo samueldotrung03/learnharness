@@ -38,6 +38,8 @@ export async function POST(req: Request) {
 		stores.chatStore.saveSettings(chat.id, {
 			model: { provider: strong.model.provider, id: strong.model.id },
 			thinkingLevel: strong.thinkingLevel,
+			// The planning level rides the stamp too (owner, 2026-11-17).
+			...(strong.planThinkingLevel !== undefined ? { planThinkingLevel: strong.planThinkingLevel } : {}),
 		});
 	}
 	// The session's map context (owner, 2026-10-04): the picked

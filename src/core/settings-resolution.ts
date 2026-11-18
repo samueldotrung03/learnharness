@@ -56,6 +56,8 @@ export interface EffectiveSlot {
 	provider: string;
 	id: string;
 	thinkingLevel?: ThinkingLevel;
+	/** Strong slot only: the plan-phase level (see ModelSlot). */
+	planThinkingLevel?: ThinkingLevel;
 }
 
 /** A fully-resolved model pin for one role — same shape/level semantics
@@ -107,17 +109,26 @@ export interface EffectiveSettings {
  *  model override over the STRONG slot, each field independent (a bare
  *  chat thinking level rides the strong slot's model). null = no model
  *  anywhere — the turn gate refuses with the 503 models_not_configured
- *  envelope. */
+ *  envelope.
+ *
+ *  `planning` (owner, 2026-11-17): true for a planning turn — the level
+ *  chain becomes chat.planThinkingLevel (the birth stamp) → chat pick →
+ *  strong.planThinkingLevel → strong.thinkingLevel. An in-chat thinking
+ *  pick removes the chat's plan level, so the pick then wins (owner). */
 export function resolveConversationSpec(
 	chat: ChatSettings | undefined,
 	strong: EffectiveSlot | null,
+	planning = false,
 ): EffectiveModelSpec | null {
 	const model = chat?.model ?? (strong ? { provider: strong.provider, id: strong.id } : undefined);
 	if (!model) return null;
+	const level = planning
+		? (chat?.planThinkingLevel ?? chat?.thinkingLevel ?? strong?.planThinkingLevel ?? strong?.thinkingLevel)
+		: (chat?.thinkingLevel ?? strong?.thinkingLevel);
 	return {
 		provider: model.provider,
 		id: model.id,
-		thinkingLevel: chat?.thinkingLevel ?? strong?.thinkingLevel,
+		thinkingLevel: level,
 	};
 }
 
@@ -142,6 +153,7 @@ export function resolveSlot(slot: ModelSlot | undefined): EffectiveSlot | null {
 	return {
 		provider: slot.model.provider, id: slot.model.id, thinkingLevel: slot.thinkingLevel,
 		...(slot.cacheRetention !== undefined ? { cacheRetention: slot.cacheRetention } : {}),
+		...(slot.planThinkingLevel !== undefined ? { planThinkingLevel: slot.planThinkingLevel } : {}),
 	};
 }
 

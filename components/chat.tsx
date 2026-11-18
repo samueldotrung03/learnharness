@@ -52,9 +52,10 @@ import {
 import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { SLIDE_FOCUS_EVENT, SlidePanel, type SlideFocusDetail } from "@/components/slide-panel";
+import { AGENTS_OPEN_STORAGE_KEY, AgentsStrip } from "@/components/agents-strip";
 import { MermaidOverlay, SessionMermaidContext } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, DumbbellIcon, PresentationIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, DumbbellIcon, NetworkIcon, PresentationIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { SessionFind } from "@/components/session-find";
@@ -895,6 +896,24 @@ export function Chat({
 	const currentSlide = useMemo(() => latestShownSlide(messages), [messages]);
 	const currentSlideKey = currentSlide ? `${currentSlide.path}#${currentSlide.page}` : null;
 	const [slidesOpen, setSlidesOpen] = useState(true);
+	// The agents diagram (owner, 2026-11-17): open by default; closing it
+	// with its chip is remembered on this device (a per-viewer convenience).
+	const [agentsOpen, setAgentsOpen] = useState(true);
+	useEffect(() => {
+		try {
+			if (localStorage.getItem(AGENTS_OPEN_STORAGE_KEY) === "0") setAgentsOpen(false);
+		} catch {
+			/* storage unavailable: stay open */
+		}
+	}, []);
+	const toggleAgents = useCallback((open: boolean) => {
+		setAgentsOpen(open);
+		try {
+			localStorage.setItem(AGENTS_OPEN_STORAGE_KEY, open ? "1" : "0");
+		} catch {
+			/* storage unavailable: this lesson only */
+		}
+	}, []);
 	const [slideFocus, setSlideFocus] = useState<SlideFocusDetail | null>(null);
 	useEffect(() => {
 		if (!currentSlideKey) return;
@@ -1400,6 +1419,23 @@ export function Chat({
 					{/* The slides chip: shows/hides the slide panel once the lesson
 					    has shown a slide (wide screens; narrow ones keep the
 					    inline cards only). */}
+					{/* The agents chip: shows/hides the agents diagram (wide
+					    screens, like the slide panel). */}
+					<Hint label={agentsOpen ? "Hide the agents diagram" : "Show the agents diagram"} side="bottom">
+<button
+						type="button"
+						data-testid="agents-chip"
+						aria-pressed={agentsOpen}
+						onClick={(e) => {
+							blurAfterPointerClick(e);
+							toggleAgents(!agentsOpen);
+						}}
+						className="lh-no-drag hidden shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground lg:flex"
+					>
+						<NetworkIcon className="size-3.5 text-primary" aria-hidden />
+						Agents
+					</button>
+</Hint>
 					{currentSlide && (
 						<Hint label={slidesOpen ? "Hide the slide panel" : "Show the slide panel"} side="bottom">
 <button
@@ -1820,14 +1856,31 @@ export function Chat({
 					}}
 				/>
 				</Conversation>
-				{currentSlide && slidesOpen && (
-					<SlidePanel
-						chatId={chatId}
-						current={currentSlide}
-						focus={slideFocus}
-						onFocus={setSlideFocus}
-						onClose={() => setSlidesOpen(false)}
-					/>
+				{/* The right-hand column (owner, 2026-11-17): the agents diagram
+				    on top, the slide below; either can be hidden by its chip. */}
+				{((currentSlide && slidesOpen) || agentsOpen) && (
+					<div data-testid="lesson-side-column" className="hidden h-full w-[min(42vw,640px)] shrink-0 flex-col border-l border-border bg-background lg:flex">
+						{agentsOpen && (
+							<AgentsStrip
+								chatId={chatId}
+								busy={busy}
+								phase={phases.at(-1) ?? "probe"}
+								practice={kind === "practice"}
+								failedTurn={!busy && endsInFailedTurn(nativeMessages)}
+								nativeMessages={nativeMessages}
+								onClose={() => toggleAgents(false)}
+							/>
+						)}
+						{currentSlide && slidesOpen && (
+							<SlidePanel
+								chatId={chatId}
+								current={currentSlide}
+								focus={slideFocus}
+								onFocus={setSlideFocus}
+								onClose={() => setSlidesOpen(false)}
+							/>
+						)}
+					</div>
 				)}
 
 				{/* The session-scoped focuses (chrome-melt wave, 2026-09-19): mounted

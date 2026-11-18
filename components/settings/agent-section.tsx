@@ -51,7 +51,7 @@
  * missing (the toggle painted its old state until a remount re-fetched).
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { CacheRetention } from "@earendil-works/pi-ai";
 import { CacheRetentionMenu, cacheRetentionLabel } from "./cache-retention-menu.tsx";
 import { MenuShell } from "@/components/menu-shell";
@@ -148,8 +148,19 @@ export function composeSlotModel(
 		...(prev?.cacheRetention !== undefined ? { cacheRetention: prev.cacheRetention } : {}),
 		...(provider && id ? { model: { provider, id } } : prev?.model ? { model: prev.model } : {}),
 		...(thinking ? { thinkingLevel: thinking as ThinkingLevel } : {}),
+		...(prev?.planThinkingLevel !== undefined ? { planThinkingLevel: prev.planThinkingLevel } : {}),
 	};
 	return next;
+}
+
+/** Compose: the strong slot's planning-turn thinking level (owner,
+ *  2026-11-17). undefined = "Same as Strong" (the field is removed).
+ *  Pure — exported for tests. */
+export function composePlanThinking(models: ModelsSettings | undefined, level: string | undefined): ModelsSettings {
+	const next = { ...models?.strong };
+	if (level === undefined) delete next.planThinkingLevel;
+	else next.planThinkingLevel = level as ThinkingLevel;
+	return { ...models, strong: next };
 }
 
 /** Retention is slot-only; selecting Pi default removes the field entirely. */
@@ -317,7 +328,7 @@ export function AgentSection({
 	const [segmentStatus, setSegmentStatus] = useState<string | null>(null);
 	/** One open dropdown for the whole section: which slot (or the search
 	 *  row), which kind. */
-	const [openMenu, setOpenMenu] = useState<{ target: ModelSlotName | "search"; kind: "model" | "thinking" | "engine" | "cache" } | null>(null);
+	const [openMenu, setOpenMenu] = useState<{ target: ModelSlotName | "search"; kind: "model" | "thinking" | "engine" | "cache" | "plan" } | null>(null);
 	const [advancedModels, setAdvancedModels] = useState(false);
 	const menuAnchorRef = useRef<HTMLSpanElement>(null);
 
@@ -620,8 +631,8 @@ export function AgentSection({
 					const levels = chosen ? chosen.supportedLevels : THINKING_LEVELS;
 					const thisMenuOpen = openMenu?.target === slot ? openMenu.kind : null;
 					return (
+						<Fragment key={slot}>
 						<SettingsRow
-							key={slot}
 							label={SLOT_META[slot].label}
 							hint={SLOT_META[slot].roster}
 							testid={`slot-row-${slot}`}
@@ -731,6 +742,53 @@ export function AgentSection({
 								)}
 							</span>
 						</SettingsRow>
+						{slot === "strong" && (
+							<SettingsRow
+								label="Planning thinking"
+								hint="Used only while the lesson plan is being built; probing and teaching use Strong's level"
+								testid="slot-row-plan"
+							>
+								<span ref={thisMenuOpen === "plan" ? menuAnchorRef : undefined} className="relative flex items-center gap-2">
+									<MenuTrigger
+										value={override?.planThinkingLevel ?? ""}
+										emptyLabel="Same as Strong"
+										ariaLabel="Planning thinking"
+										testid="slot-thinking-plan"
+										open={thisMenuOpen === "plan"}
+										disabled={!override?.model}
+										onClick={() => setOpenMenu(thisMenuOpen === "plan" ? null : { target: slot, kind: "plan" })}
+										widthClass="w-32"
+									/>
+									{thisMenuOpen === "plan" && (
+										<MenuShell
+											preferredSide="down"
+											anchorTestid="slot-thinking-plan"
+											testid="slot-thinking-menu-plan"
+											menuClass="flex w-44 flex-col gap-0.5 rounded-xl border border-border bg-card p-2 text-xs shadow-xl"
+										>
+											<button
+												type="button"
+												data-testid="thinking-option-same"
+												onClick={() => { onModelsChange(composePlanThinking(models, undefined)); setOpenMenu(null); }}
+												className={`flex items-center justify-between rounded-lg px-2 py-1.5 text-left text-card-foreground transition-colors hover:bg-muted ${override?.planThinkingLevel ? "" : "bg-muted/60"}`}
+											>
+												<span>Same as Strong</span>
+												{!override?.planThinkingLevel && <span aria-hidden>✓</span>}
+											</button>
+											<ThinkingMenuList
+												levels={levels.map(String)}
+												effectiveLevel={override?.planThinkingLevel}
+												onPick={(level) => {
+													onModelsChange(composePlanThinking(models, level));
+													setOpenMenu(null);
+												}}
+											/>
+										</MenuShell>
+									)}
+								</span>
+							</SettingsRow>
+						)}
+						</Fragment>
 					);
 				})}
 			</SettingsGroup>

@@ -42,6 +42,7 @@ export function parseSettingsBody(body: unknown): SettingsBodyResult<ChatSetting
 	const raw = body as {
 		model?: { provider?: unknown; id?: unknown };
 		thinkingLevel?: unknown;
+		planThinkingLevel?: unknown;
 	};
 	const settings: ChatSettings = {};
 	if (raw.model !== undefined) {
@@ -60,6 +61,12 @@ export function parseSettingsBody(body: unknown): SettingsBodyResult<ChatSetting
 			return { ok: false, error: "thinkingLevel must be a string" };
 		}
 		settings.thinkingLevel = raw.thinkingLevel as ThinkingLevel;
+	}
+	if (raw.planThinkingLevel !== undefined) {
+		if (typeof raw.planThinkingLevel !== "string") {
+			return { ok: false, error: "planThinkingLevel must be a string" };
+		}
+		settings.planThinkingLevel = raw.planThinkingLevel as ThinkingLevel;
 	}
 	// Wave 7 killed the graph-context injection (owner: zero configuration
 	// beyond chat models — the prober reads its map through tools now); its
@@ -362,6 +369,12 @@ export function parseModelsSettingsBody(body: unknown): SettingsBodyResult<Model
 				return { ok: false, error: `${key}.cacheRetention must be none, short, or long` };
 			}
 			slot.cacheRetention = retention as ModelSlot["cacheRetention"];
+		}
+		const plan = (raw[key] as Record<string, unknown>).planThinkingLevel;
+		if (plan !== undefined) {
+			if (key !== "strong") return { ok: false, error: `${key}.planThinkingLevel is only supported on the strong slot` };
+			if (typeof plan !== "string") return { ok: false, error: "strong.planThinkingLevel must be a string" };
+			slot.planThinkingLevel = plan as ThinkingLevel;
 		}
 		settings[key as (typeof MODEL_SLOTS)[number]] = slot;
 	}

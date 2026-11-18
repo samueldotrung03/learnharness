@@ -56,7 +56,7 @@ export function SlidePanel({
 		<aside
 			aria-label="Lecture slides"
 			data-testid="slide-panel"
-			className="hidden h-full w-[min(42vw,640px)] shrink-0 flex-col border-l border-border bg-background lg:flex"
+			className="flex min-h-0 flex-1 flex-col bg-background"
 		>
 			<div className="flex items-center gap-2 border-b border-border px-3 py-2">
 				<div className="min-w-0 flex-1 truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">

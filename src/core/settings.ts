@@ -201,6 +201,11 @@ export interface ModelSlot {
 	model?: { provider: string; id: string };
 	/** The thinking budget swap. */
 	thinkingLevel?: ThinkingLevel;
+	/** STRONG SLOT ONLY (owner, 2026-11-17): the thinking level for
+	 *  PLAN-phase turns (probe concluded → first node question). Absent =
+	 *  planning rides `thinkingLevel` like every other conversation turn.
+	 *  A chat's own picked level still wins over this (owner ruling). */
+	planThinkingLevel?: ThinkingLevel;
 }
 
 /** The `models` settings section (owner decision 2026-09-20: a dedicated
@@ -599,6 +604,10 @@ function sanitizeModels(raw: Record<string, unknown>): ModelsSettings {
 		if (value && typeof value === "object" && !Array.isArray(value)) {
 			const retention = (value as Record<string, unknown>).cacheRetention;
 			if (CACHE_RETENTIONS.includes(retention as CacheRetention)) cleaned.cacheRetention = retention as CacheRetention;
+			const plan = (value as Record<string, unknown>).planThinkingLevel;
+			if (slot === "strong" && typeof plan === "string" && THINKING_LEVELS.includes(plan as ThinkingLevel)) {
+				cleaned.planThinkingLevel = plan as ThinkingLevel;
+			}
 		}
 		if (Object.keys(cleaned).length) out[slot] = cleaned;
 	}

@@ -323,13 +323,12 @@ export function clampModelsLevels(settings: ModelsSettings): ModelsSettings {
 	for (const name of MODEL_SLOTS) {
 		const slot = settings[name];
 		if (!slot?.model) continue;
-		out[name] =
-			slot.thinkingLevel !== undefined
-				? {
-						...slot,
-						thinkingLevel: clampLevelFor(slot.model.provider, slot.model.id, slot.thinkingLevel),
-					}
-				: slot;
+		const { provider, id } = slot.model;
+		out[name] = {
+			...slot,
+			...(slot.thinkingLevel !== undefined ? { thinkingLevel: clampLevelFor(provider, id, slot.thinkingLevel) } : {}),
+			...(slot.planThinkingLevel !== undefined ? { planThinkingLevel: clampLevelFor(provider, id, slot.planThinkingLevel) } : {}),
+		};
 	}
 	return out;
 }
@@ -340,9 +339,13 @@ export function clampModelsLevels(settings: ModelsSettings): ModelsSettings {
  *  would run). No model anywhere → rides unchecked (runtime clamps at
  *  engine build; the turn gate refuses the model-less chat anyway). */
 export function clampChatLevel(settings: ChatSettings, strong: EffectiveSlot | null): ChatSettings {
-	if (settings.thinkingLevel === undefined) return settings;
+	if (settings.thinkingLevel === undefined && settings.planThinkingLevel === undefined) return settings;
 	const provider = settings.model?.provider ?? strong?.provider;
 	const id = settings.model?.id ?? strong?.id;
 	if (!provider || !id) return settings;
-	return { ...settings, thinkingLevel: clampLevelFor(provider, id, settings.thinkingLevel) };
+	return {
+		...settings,
+		...(settings.thinkingLevel !== undefined ? { thinkingLevel: clampLevelFor(provider, id, settings.thinkingLevel) } : {}),
+		...(settings.planThinkingLevel !== undefined ? { planThinkingLevel: clampLevelFor(provider, id, settings.planThinkingLevel) } : {}),
+	};
 }

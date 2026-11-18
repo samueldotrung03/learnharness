@@ -60,6 +60,26 @@ describe("POST /api/chats — the birth stamp", () => {
 		});
 	});
 
+	it("the strong slot's planning level rides the stamp (owner, 2026-11-17)", async () => {
+		writeSettings({
+			version: 1,
+			models: {
+				strong: {
+					model: { provider: "openrouter", id: "z-ai/glm-5.3-flash" },
+					thinkingLevel: "medium",
+					planThinkingLevel: "high",
+				},
+			},
+		});
+		const res = await post();
+		const { id } = (await res.json()) as { id: string };
+		assert.deepEqual(chatStore.getChat(id)?.settings, {
+			model: { provider: "openrouter", id: "z-ai/glm-5.3-flash" },
+			thinkingLevel: "medium",
+			planThinkingLevel: "high",
+		});
+	});
+
 	it("no strong slot configured (fresh BYOK boot) → NO stamp; the turn gate refuses downstream", async () => {
 		fs.rmSync(path.join(TMP_DATA, "settings.json"), { force: true });
 		assert.equal(readSettings(), null);

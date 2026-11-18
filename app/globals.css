@@ -598,3 +598,30 @@ body {
 	outline: 1px solid var(--border);
 	border-radius: 0.25rem;
 }
+
+/* Agents diagram (owner, 2026-11-17): a running node's dot glows and
+   pulses; the dashed line into it flows toward it. Reduced motion keeps
+   the lit colors and drops the movement. */
+@keyframes lh-agent-glow {
+	0%, 100% { opacity: 0.55; transform: scale(1); }
+	50% { opacity: 0; transform: scale(2.6); }
+}
+.lh-agent-glow {
+	animation: lh-agent-glow 1.6s ease-in-out infinite;
+}
+@keyframes lh-agent-flow {
+	to { stroke-dashoffset: -14; }
+}
+.lh-agent-flow {
+	animation: lh-agent-flow 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.lh-agent-glow,
+	.lh-agent-flow {
+		animation: none;
+	}
+	.lh-agent-glow {
+		opacity: 0.35;
+		transform: scale(1.8);
+	}
+}

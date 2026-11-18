@@ -210,15 +210,19 @@ export function ModelControl({ chatId, onModelChange }: { chatId?: string; onMod
 	// draft mode composes the strong slot (siblings preserved,
 	// replace-whole-section discipline).
 	const apply = useCallback(
-		(provider: string, id: string, level: ThinkingLevel | undefined) => {
+		(provider: string, id: string, level: ThinkingLevel | undefined, keepPlan = false) => {
 			if (chatId) {
-				void saveChat({ model: { provider, id }, thinkingLevel: level });
+				// The session's planning level (owner, 2026-11-17) survives a
+				// MODEL pick; a THINKING pick drops it, so the pick then wins on
+				// every turn, planning included (replace-whole write).
+				const plan = keepPlan ? session?.settings?.planThinkingLevel : undefined;
+				void saveChat({ model: { provider, id }, thinkingLevel: level, ...(plan ? { planThinkingLevel: plan } : {}) });
 			} else {
 				// composeSlotModel's empty-string convention: no level = unset.
 				void save(composeSlotModel(models, "strong", provider, id, level ?? ""));
 			}
 		},
-		[chatId, models, save, saveChat],
+		[chatId, models, save, saveChat, session],
 	);
 
 	// Shortcut seams (keyboard wave A): ⌘K opens the model menu (the
@@ -260,7 +264,7 @@ export function ModelControl({ chatId, onModelChange }: { chatId?: string; onMod
 		// rides — it belongs to the OLD model; the fresh pick's level comes
 		// from the fresh model's own ladder.)
 		const nextLevel = populateLevel(storedLevel, m.supportedLevels);
-		apply(m.provider, m.id, nextLevel);
+		apply(m.provider, m.id, nextLevel, true);
 	};
 
 	// Stale-while-revalidate on manual open too (⌘K covers the keyboard
