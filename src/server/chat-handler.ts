@@ -154,6 +154,13 @@ function resolveEngine(role: ModelRole): PiEngine | undefined {
 	return spec ? piEngineForSpec(spec, true, undefined, retentionForSlot(ROLE_SLOT[role])) : undefined;
 }
 
+/** The Vision engine for slide-index keynotes (owner, 2026-11-18): the
+ *  pdfReader role's chain, only when its provider key is present. */
+function slideKeynoteEngine(): PiEngine | undefined {
+	const engine = resolveEngine("pdfReader");
+	return engine && providerKeyPresent(engine.model.provider) ? engine : undefined;
+}
+
 /** Slot policy is independent of model overrides. Read fresh per operation,
  * including parked conversations, background loops and compaction. */
 function retentionForSlot(slot: ModelSlotName) {
@@ -501,6 +508,7 @@ export async function handleChatInput(
 						// The registry drop's signal (2026-09-20): no live engine
 						// = no research tool in the teacher's registry.
 						searchAvailable,
+						slideKeynoteEngine,
 					},
 					agentOpts,
 				)
@@ -515,6 +523,7 @@ export async function handleChatInput(
 						jobStore: stores.jobStore,
 						spawn: (job, input) => void jobRunner.runJob(job.id, input),
 						searchAvailable,
+						slideKeynoteEngine,
 						// The map reader (wave 7): the prober reads the learner's
 						// knowledge graph through tools when the gate opens —
 						// graph master switch AND the agent.graphTools toggle.

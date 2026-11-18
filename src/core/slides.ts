@@ -19,6 +19,8 @@
  */
 
 export const SHOW_SLIDE_TOOL = "show_slide";
+/** The deck table-of-contents tool (owner, 2026-11-18). */
+export const SLIDE_INDEX_TOOL = "slide_index";
 
 /** At most this many pages per show_slide call — a slide is shown to be
  *  looked at, not to dump a deck into the lesson. */

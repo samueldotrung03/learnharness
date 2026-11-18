@@ -24,6 +24,8 @@ import { lsTool } from "./tools/ls.ts";
 import { findTool } from "./tools/find.ts";
 import { grepTool } from "./tools/grep.ts";
 import { showSlideTool } from "./tools/show-slide.ts";
+import { slideIndexToolFor } from "./tools/slide-index.ts";
+import type { PiEngine } from "./models.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import type { GraphStore } from "../core/ports.ts";
 
@@ -277,6 +279,10 @@ export interface ProberToolContext extends ProbeDoneContext {
 	 *  master switch AND the agent.graphTools toggle (settings-resolution).
 	 *  Absent = the gate is closed, no map tools (tests drive this seam). */
 	graphStore?: GraphStore;
+	/** The Vision engine that writes keynotes for picture-only slides when
+	 *  a deck's slide index is first built. Absent/undefined = text-only
+	 *  keynotes (the index is then not saved, so a later call retries). */
+	slideKeynoteEngine?: () => PiEngine | undefined;
 }
 
 /** The prober's tool set: probe quiz (no nodeId) + ask + the learner-fs
@@ -330,6 +336,8 @@ export function createProberTools(
 				// Lecture slides: the prober can put a slide in front of him
 				// to probe what he makes of it (synchronous, model-free).
 				show_slide: showSlideTool,
+				// The deck's keynote list / search, to find the slide to show.
+				slide_index: slideIndexToolFor(ctx.slideKeynoteEngine),
 				// Job dispatch in the probe phase (owner ruling, 2026-09-20):
 				// research + pdf are ALWAYS available in every phase — the
 				// prober can verify facts or read learner PDFs while assessing.
@@ -404,6 +412,8 @@ export interface TeacherToolContext extends PlanToolContext {
 	spawn: (job: JobRecord, input: ResearchInput | DemoInput | VisualInput | PdfInput) => void;
 	/** Retained search-status seam; research dispatch is available keylessly. */
 	searchAvailable?: () => boolean;
+	/** See ProberToolContext.slideKeynoteEngine. */
+	slideKeynoteEngine?: () => PiEngine | undefined;
 }
 
 /**
@@ -463,6 +473,8 @@ export function createTeacherTools(
 			grep: grepTool,
 			// Lecture slides: ground each step in the learner's own slide.
 			show_slide: showSlideTool,
+			// The deck's keynote list (plan) and search (find the page).
+			slide_index: slideIndexToolFor(ctx.slideKeynoteEngine),
 			...planTools(ctx),
 			...jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable }),
 		},

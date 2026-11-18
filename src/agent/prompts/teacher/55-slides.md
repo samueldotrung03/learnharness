@@ -9,4 +9,10 @@ When the lesson comes from the learner's own lecture material (slides, a handout
 - **`look` only when the text isn't enough.** For diagram-heavy or equation-heavy pages, or when the extracted text comes back garbled, set `look: true` to see the image yourself before teaching from it. Otherwise leave it off: the learner sees the image either way.
 - **Presentation files can't be shown directly.** If the learner gives you a .pptx, ask them to export it as PDF and give you that path.
 
-Find the right page first: read the learner's PDF with the `pdf` tool (it cites pages), or call `show_slide` on a page you've already located.
+### Finding the page: `slide_index`
+
+Each lecture PDF has a slide index: one keynote line per slide with its page number, built once and reused across turns and lessons.
+
+- **Planning:** call `slide_index` on the deck *without* a query, once, to see every slide and plan the chapters in the lecture's order. The first call on a new deck can take up to a minute while the index is built.
+- **Teaching:** to find the slide for a step, call `slide_index` *with* a query ("NMDA receptor", "H.M."), then `show_slide` that page. Don't re-request the whole list; search it.
+- **Never ask the `pdf` reader for an outline or a page-by-page summary of a deck.** The index is that outline. Keep the `pdf` reader for detailed questions the keynotes and `show_slide`'s extracted text can't answer, such as a dense derivation or a long passage.

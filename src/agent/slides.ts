@@ -28,10 +28,16 @@ function cacheKey(absPath: string, stat: fs.Stats): string {
 	return createHash("sha1").update(`${absPath}\0${stat.size}\0${stat.mtimeMs}`).digest("hex").slice(0, 16);
 }
 
+/** The deck's cache folder: renders and the slide index (slide-index.ts)
+ *  live here, keyed to this exact file version. */
+export function slideDeckDir(absPath: string): string {
+	const stat = fs.statSync(absPath);
+	return path.join(slidesDir(), cacheKey(absPath, stat));
+}
+
 /** Where a page's render lives (may not exist yet). */
 export function slideCacheFile(absPath: string, page: number): string {
-	const stat = fs.statSync(absPath);
-	return path.join(slidesDir(), cacheKey(absPath, stat), `p${page}.png`);
+	return path.join(slideDeckDir(absPath), `p${page}.png`);
 }
 
 /**
