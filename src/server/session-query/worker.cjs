@@ -1,5 +1,5 @@
 "use strict";
-const { openQueryDatabase, createLoadBudget, executeReadOnly, validateSql } = require("./sqlite.cjs");
+const { TOO_MUCH_MEMORY, openQueryDatabase, watchMemory, createLoadBudget, executeReadOnly, validateSql } = require("./sqlite.cjs");
 const { createGrep } = require("./grep.cjs");
 
 // A fresh child serves exactly one SQL read or grep. Setup and projected
@@ -17,7 +17,7 @@ function reply(message) {
 
 function queryError(error) {
 	return error.message === "out of memory" || error.message === "string or blob too big"
-		? "The query needs too much memory. Narrow it with WHERE, or select, sort and compare shorter excerpts with substr()."
+		? TOO_MUCH_MEMORY
 		: error.message.slice(0, 400);
 }
 
@@ -41,6 +41,7 @@ process.on("message", (message) => {
 				return;
 			}
 			db = openQueryDatabase();
+			watchMemory(db);
 			db.exec(message.setup.schema);
 			inserts = new Map(Object.entries(message.setup.inserts).map(([table, insert]) => [table, db.prepare(insert)]));
 			admit = createLoadBudget(db);

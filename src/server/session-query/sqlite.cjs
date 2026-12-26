@@ -1,5 +1,7 @@
 "use strict";
+const path = require("node:path");
 const { DatabaseSync, constants } = require("node:sqlite");
+const { Worker } = require("node:worker_threads");
 
 const MAX_SQL_BYTES = 16 * 1024;
 const MAX_ROWS = 100;
@@ -10,6 +12,9 @@ const MAX_RESULT_BYTES = 32 * 1024;
 // This is a ceiling, not a reservation; spilling to disk would write lesson text
 // to temporary files.
 const MAX_HEAP_BYTES = 768 * 1024 * 1024;
+// Room for what the process holds outside the SQLite heap: JavaScript copies and allocator slack.
+const UNCOUNTED_BYTES = 256 * 1024 * 1024;
+const TOO_MUCH_MEMORY = "The query needs too much memory. Narrow it with WHERE, or select, sort and compare shorter excerpts with substr().";
 const MAX_LOADED_BYTES = 96 * 1024 * 1024;
 // One value or row. Results are copied into JavaScript outside the heap ceiling,
 // so cap them just above the largest session the loading budget admits.
@@ -40,6 +45,15 @@ function openQueryDatabase() {
 		db.close();
 		throw error;
 	}
+}
+
+/** nodejs.org builds compile SQLite without memory accounting, and it then
+ * ignores hard_heap_limit. Hold the whole process to a similar ceiling there. */
+function watchMemory(db) {
+	if (!db.prepare("PRAGMA compile_options").all().some(row => row.compile_options === "DEFAULT_MEMSTATUS=0")) return;
+	new Worker(path.join(__dirname, "memory-watch.cjs"), {
+		workerData: { maxBytes: process.memoryUsage.rss() + MAX_HEAP_BYTES + UNCOUNTED_BYTES, message: TOO_MUCH_MEMORY },
+	}).unref();
 }
 
 /** Whether a session's rows fit in the loading budget: "ready", "limit" once
@@ -179,4 +193,4 @@ function executeReadOnly(db, sql, readableTables, coverage) {
 	return body;
 }
 
-module.exports = { openQueryDatabase, createLoadBudget, executeReadOnly, validateSql };
+module.exports = { TOO_MUCH_MEMORY, openQueryDatabase, watchMemory, createLoadBudget, executeReadOnly, validateSql };

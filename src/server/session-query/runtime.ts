@@ -65,7 +65,7 @@ async function runEvidenceWorker<Result>(
 	try {
 		const workerPath = path.join(/* turbopackIgnore: true */ process.cwd(), "src/server/session-query/worker.cjs");
 		const child = fork(/* turbopackIgnore: true */ workerPath, [], {
-			env: workerEnv(), execArgv: ["--max-old-space-size=96"], stdio: ["ignore", "ignore", "ignore", "ipc"],
+			env: workerEnv(), execArgv: ["--max-old-space-size=96"], stdio: ["ignore", "pipe", "ignore", "ipc"],
 			serialization: "advanced",
 		});
 		let pending: { resolve: (message: WorkerReply<Result>) => void; reject: (error: Error) => void } | undefined;
@@ -86,6 +86,9 @@ async function runEvidenceWorker<Result>(
 			else waiter.resolve(value);
 		});
 		child.on("error", () => fail(crashed()));
+		// Only memory-watch.cjs writes here: the message for a query over the limit.
+		// A child that could not start has no stdout.
+		child.stdout?.setEncoding("utf8").once("data", (message: string) => fail(new Error(message)));
 		const closed = new Promise<void>(resolve => child.once("close", () => { fail(crashed()); resolve(); }));
 		const exchange = (request: Request): Promise<WorkerReply<Result>> => {
 			if (bounded.aborted) return Promise.reject(stopped());
