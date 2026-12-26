@@ -2,6 +2,7 @@ import { toSvg } from "html-to-image";
 import { abortable, frame } from "./abort.ts";
 import { paintInk } from "./strokes.ts";
 import { referenceFontCSS } from "./fonts.ts";
+import { cloneStyleProperties } from "./clone-styles.ts";
 import { exportBounds, exportRaster, referenceBounds } from "./geometry.ts";
 import type { Capture, Draft } from "./state.ts";
 
@@ -46,8 +47,16 @@ async function waitForReference(root: HTMLElement, slots: readonly HTMLElement[]
     schedule();
   });
 }
+/** An SVG image fetches a unicode-range font subset only when its first layout
+ * meets one of that subset's characters, so that layout falls back to another
+ * font. Fonts this page already loaded from the same URLs are ready for it. */
+function loadEmbeddedFonts(css: string): Promise<unknown> {
+  const sheet = new CSSStyleSheet(); sheet.replaceSync(css);
+  return Promise.allSettled([...sheet.cssRules].flatMap(rule =>
+    rule instanceof CSSFontFaceRule ? [new FontFace("drawing-pad-reference-font", rule.style.getPropertyValue("src")).load()] : []));
+}
 export async function captureBackground(root: HTMLElement | undefined, slots: readonly HTMLElement[], width: number, height: number,
-  background: string, signal: AbortSignal, frozenSize?: { width: number; height: number; pixelRatio: number }): Promise<Omit<Draft, "id" | "revision" | "strokes" | "hasInk" | "color">> {
+  background: string, signal: AbortSignal, frozenSize?: { width: number; height: number; pixelRatio: number }): Promise<Omit<Draft, "id" | "revision" | "strokes" | "hasInk" | "color" | "anchored">> {
   signal.throwIfAborted();
   if (width <= 0 || height <= 0) throw new Error("The drawing sheet is not visible.");
   const pixelRatio = frozenSize?.pixelRatio ?? Math.min(window.devicePixelRatio || 1, 2);
@@ -62,21 +71,23 @@ export async function captureBackground(root: HTMLElement | undefined, slots: re
     let changed = false;
     const observer = new MutationObserver(() => { changed = true; });
     observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
-    let svg: string;
+    let svg: string, fontEmbedCSS = "", svgWidth = 0, svgHeight = 0;
     try {
       do {
         changed = false;
         await waitForReference(root, slots, signal);
-        const fontEmbedCSS = await referenceFontCSS(root, signal);
-        const width = frozenSize?.width ?? root.clientWidth, height = frozenSize?.height ?? root.scrollHeight;
-        svg = await abortable(toSvg(root, { fontEmbedCSS, width, height,
-          style: { position: "static", left: "0", top: "0", width: `${width}px`, height: `${height}px`, maxHeight: "none", overflow: "visible" } }), signal);
+        fontEmbedCSS = await referenceFontCSS(root, signal);
+        svgWidth = frozenSize?.width ?? root.clientWidth; svgHeight = frozenSize?.height ?? root.scrollHeight;
+        svg = await abortable(toSvg(root, { fontEmbedCSS, width: svgWidth, height: svgHeight,
+          includeStyleProperties: cloneStyleProperties(window.getComputedStyle(document.documentElement)),
+          style: { position: "static", left: "0", top: "0", width: `${svgWidth}px`, height: `${svgHeight}px`, maxHeight: "none", overflow: "visible" } }), signal);
       } while (changed);
     } finally { observer.disconnect(); }
+    await abortable(loadEmbeddedFonts(fontEmbedCSS), signal);
     const image = new Image(); image.src = svg!;
     await abortable(image.decode(), signal);
-    // Freeze the reference at its rendered CSS-pixel size. Never fit it to a viewport.
-    width = frozenSize?.width ?? root.clientWidth; height = frozenSize?.height ?? root.scrollHeight;
+    // Freeze the reference at the CSS-pixel size it was serialized at. Never fit it to a viewport.
+    width = svgWidth; height = svgHeight;
     canvas.width = Math.max(1, Math.round(width * pixelRatio));
     canvas.height = Math.max(1, Math.round(height * pixelRatio));
     context.fillStyle = background; context.fillRect(0, 0, canvas.width, canvas.height);
@@ -91,7 +102,8 @@ export async function captureBackground(root: HTMLElement | undefined, slots: re
 export async function exportSheet(captured: Capture, signal: AbortSignal): Promise<{ type: "image"; mimeType: "image/png"; data: string }> {
   signal.throwIfAborted();
   const draft = captured.draft;
-  const bounds = exportBounds(draft.width, draft.height, draft.strokes);
+  const question = captured.includeQuestion ? draft.background : "";
+  const bounds = exportBounds(question ? draft.width : 0, question ? draft.height : 0, draft.strokes);
   if (!bounds) throw new Error("No visible ink could be captured. Your drawing has been kept.");
   const raster = exportRaster(bounds, draft.pixelRatio, captured.imageScale);
   const ink = document.createElement("canvas"); ink.width = raster.width; ink.height = raster.height;
@@ -101,8 +113,8 @@ export async function exportSheet(captured: Capture, signal: AbortSignal): Promi
   const context = combined.getContext("2d");
   if (!context) throw new Error("Could not export your drawing. Your drawing has been kept.");
   context.fillStyle = draft.backgroundColor; context.fillRect(0, 0, combined.width, combined.height);
-  if (draft.background) {
-    const image = new Image(); image.src = draft.background;
+  if (question) {
+    const image = new Image(); image.src = question;
     await abortable(image.decode(), signal);
     const reference = referenceBounds(draft.width, draft.height);
     const sx = raster.width / bounds.width, sy = raster.height / bounds.height;

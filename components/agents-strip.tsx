@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { ChatSettings, JobKind, JobRecord, LhMessage, UserSettings } from "@/src/core";
+import type { ChatSettings, DispatchJobStatus, JobKind, JobUsage, LhMessage, UserSettings } from "@/src/core";
 import { isPlanningTurn, resolveConversationSpec, resolveRoleSpec, resolveSlot } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { JobsContext } from "@/components/jobs-context";
@@ -75,6 +75,12 @@ const EDGES: ReadonlyArray<{ from: NodeId; to: NodeId }> = [
 	{ from: "extractor", to: "auditor" },
 ];
 
+/** The page seeds only the card fields; the live job feed then brings the
+ *  whole record, with the helper's model and the plugin's id. */
+type AgentJob = Omit<DispatchJobStatus, "plugin"> & {
+	usage?: Pick<JobUsage, "model">;
+	plugin?: NonNullable<DispatchJobStatus["plugin"]> & { pluginId?: string };
+};
 const JOB_NODE: Record<JobKind, NodeId> = { pdf: "pdf", research: "research", demo: "demo", visual: "visual", plugin: "plugin" };
 const NODE_ROLE: Partial<Record<NodeId, Role>> = {
 	pdf: "pdfReader",
@@ -127,7 +133,7 @@ export function agentNodeStates({
 	failedTurn: boolean;
 	conversationNode: "prober" | "teacher";
 	turnStart: number | null;
-	jobs: readonly JobRecord[];
+	jobs: readonly AgentJob[];
 	extractions: readonly ActivityExtractionRow[];
 }): { state: Record<NodeId, NodeState>; since: Partial<Record<NodeId, number>>; model: Partial<Record<NodeId, string>>; pluginName?: string } {
 	const state: Record<NodeId, NodeState> = {
@@ -148,7 +154,7 @@ export function agentNodeStates({
 	}
 
 	// Jobs: the latest record per kind decides running / error.
-	const latest = new Map<JobKind, JobRecord>();
+	const latest = new Map<JobKind, AgentJob>();
 	for (const job of jobs) {
 		const prev = latest.get(job.kind);
 		if (!prev || job.createdAt >= prev.createdAt) latest.set(job.kind, job);
@@ -168,7 +174,7 @@ export function agentNodeStates({
 	// The plugin node's hover names the plugin: the newest running plugin
 	// job, else the latest one.
 	const pluginJob = jobs.filter((j) => j.kind === "plugin" && j.status === "running").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? latest.get("plugin");
-	const pluginName = pluginJob?.plugin ? pluginJob.plugin.label ?? pluginJob.plugin.pluginId : undefined;
+	const pluginName = pluginJob?.plugin ? pluginJob.plugin.label ?? pluginJob.plugin.pluginId ?? pluginJob.plugin.toolName : undefined;
 
 	for (const run of extractions) {
 		const id: NodeId | null = run.phase === "extracting" ? "extractor" : run.phase === "auditing" ? "auditor" : null;

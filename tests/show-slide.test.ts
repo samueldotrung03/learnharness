@@ -159,4 +159,20 @@ describe("GET /api/chats/:id/slides", () => {
 		assert.equal((await get(chat.id, q(FIXTURE, "x"))).status, 400);
 		assert.equal((await get(chat.id, `path=${encodeURIComponent(FIXTURE)}`)).status, 400);
 	});
+
+	it("follows the current file access: an excluded folder is refused, even when cached", async () => {
+		const { writeSettings } = await import("../src/store/settings.ts");
+		const chat = createChat("Restricted slides");
+		saveMessages(chat.id, [toolResultMessage(details())]);
+		assert.equal((await get(chat.id, q(FIXTURE, 1))).status, 200);
+		try {
+			writeSettings({ agent: { fileAccess: { restricted: true, folders: [TMP_DATA] } } });
+			assert.equal((await get(chat.id, q(FIXTURE, 1))).status, 403, "cached page");
+			assert.equal((await get(chat.id, q(FIXTURE, 3))).status, 403);
+			writeSettings({ agent: { fileAccess: { restricted: true, folders: [path.dirname(FIXTURE)] } } });
+			assert.equal((await get(chat.id, q(FIXTURE, 1))).status, 200, "allowed again");
+		} finally {
+			writeSettings({ agent: { fileAccess: { restricted: false, folders: [] } } });
+		}
+	});
 });
