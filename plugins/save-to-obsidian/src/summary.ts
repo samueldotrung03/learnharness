@@ -64,6 +64,16 @@ function pack(texts: string[], limit: number): string[] {
   return packed;
 }
 
+/** Providers often reply with a status code and JSON. This keeps only their sentence. */
+function readableError(text = ""): string {
+  try {
+    let found: unknown = JSON.parse(text.slice(text.indexOf("{")));
+    for (let depth = 0; depth < 3 && found && typeof found === "object"; depth++) found = "error" in found ? found.error : "message" in found ? found.message : "";
+    if (typeof found === "string" && found.trim()) return found.trim();
+  } catch { /* Not JSON, so the text is shown as it is. */ }
+  return text || "The AI did not answer.";
+}
+
 export async function suggest(o: { inference: PluginInference; model: { provider: string; id: string }; shape: Shape; parts: { text: string; ids: string[] }[];
   topics: readonly Topic[]; earlier: string; signal: AbortSignal }): Promise<Suggestion> {
   const { inference, model, signal } = o;
@@ -84,7 +94,7 @@ export async function suggest(o: { inference: PluginInference; model: { provider
       const answer = await inference.complete({ model, purpose: "user", signal, context: { systemPrompt: instructions(o.shape), messages: [{ role: "user", content, timestamp: Date.now() }] } });
       signal.throwIfAborted();
       if (answer.stopReason === "length") throw new Error("The AI's answer was cut short.");
-      if (answer.stopReason === "error" || answer.stopReason === "aborted") throw new Error(answer.errorMessage || "The AI did not answer.");
+      if (answer.stopReason === "error" || answer.stopReason === "aborted") throw new Error(readableError(answer.errorMessage));
       const reply = readReply(answer.content.map(block => block.type === "text" ? block.text : "").join(""));
       if (reply) return reply;
     }

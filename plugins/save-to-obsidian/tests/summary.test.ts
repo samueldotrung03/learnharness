@@ -69,6 +69,12 @@ test("never returns a partial answer", async () => {
   await assert.rejects(fake([{ stopReason: "error", errorMessage: "Out of credit", text: good }]).run(), /Out of credit/);
 });
 
+test("shows the provider's sentence instead of its raw reply", async () => {
+  for (const errorMessage of ['400: {"message":"Out of credit"}', '429 {"type":"error","error":{"type":"billing","message":"Out of credit"}}', '{"error":"Out of credit"}'])
+    await assert.rejects(fake([{ stopReason: "error", errorMessage }]).run(), { message: "Out of credit" });
+  await assert.rejects(fake([{ stopReason: "error", errorMessage: "Bad {reply" }]).run(), { message: "Bad {reply" });
+});
+
 test("summarizes a long lesson in parts without losing any", async () => {
   const parts = Array.from({ length: 12 }, (_, index) => ({ text: `<<${index}>> ${"word ".repeat(120)}`, ids: [`m${index}`] }));
   const { requests, run } = fake(request => sent(request).includes("<<") ? '{"summary":"- part","topics":["Graphs"]}' : good, 1000);

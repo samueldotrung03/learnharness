@@ -17,6 +17,7 @@ building or exercising it: plugins are trusted local code, not sandboxed extensi
 | [Drawing Pad](../plugins/drawing-pad/README.md) | Core source reference | Session-context actions, shortcuts, surfaces, learner-submission image attachment and acknowledgment-aware draft consumption |
 | [Rich code blocks](../plugins/rich-code-blocks/README.md) | Core source reference | Conditional fence renderers, additive instructions, settings synchronization, local assets and bounded rendering |
 | [Session Notes](../plugins/session-notes/README.md) | Core source reference | Session side panel, selection actions, editable Markdown and host syntax colours |
+| [Save to Obsidian](../plugins/save-to-obsidian/README.md) | Core source reference | Reading saved sessions, raw model requests, a helper process for outside files, a top-bar item with live state and a sidebar view |
 
 Hello is the smallest place to begin. The official source projects are the primary
 substantial examples; read a route below for the extension point you need rather than
@@ -77,7 +78,7 @@ install the whole kit as a plugin.
 
 ### TypeScript projects
 
-For Coding questions, Drawing Pad, Rich code blocks, Session Notes and UI Showcase, copy
+For Coding questions, Drawing Pad, Rich code blocks, Session Notes, Save to Obsidian and UI Showcase, copy
 the extracted kit's `types/` **contents** into that project's `.sdk/` **before npm dependency setup**.
 From the project's `plugins/<id>/` directory in the extracted kit:
 
@@ -240,6 +241,15 @@ connects the side panel, top-bar action and selection action.
 CodeMirror, mounts rich Markdown widgets and applies host syntax ranges to source.
 [`src/documents.ts`](../plugins/session-notes/src/documents.ts) owns the draft and
 save lifecycle.
+
+### Save to Obsidian: saved lessons, a model request and outside files
+
+Read the [README](../plugins/save-to-obsidian/README.md) for what it writes and never
+changes. [`src/lesson.ts`](../plugins/save-to-obsidian/src/lesson.ts) reads a saved
+session. [`src/summary.ts`](../plugins/save-to-obsidian/src/summary.ts) makes checked
+one-shot model requests. [`src/vault-worker.ts`](../plugins/save-to-obsidian/src/vault-worker.ts)
+does all outside file work in a process that can be stopped, and
+[`src/saving.ts`](../plugins/save-to-obsidian/src/saving.ts) settles interrupted writes.
 
 ### UI Showcase: all 27 UI methods
 

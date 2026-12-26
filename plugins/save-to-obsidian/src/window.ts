@@ -186,6 +186,8 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
         failureText.textContent = failed ? `The summary could not be written. ${draft.error}` : "";
         status.textContent = problem || (failed ? "" : reason);
         status.classList.toggle("lh-obsidian-problem", !!problem);
+        // The summary box already shows this text, so only screen readers need it here.
+        status.classList.toggle("lh-obsidian-spoken", asking && !problem && !saving);
         cancelButton.update({ disabled: saving });
         saveButton.update({ disabled: !!reason });
       }
