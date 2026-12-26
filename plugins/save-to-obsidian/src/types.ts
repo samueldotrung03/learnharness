@@ -1,0 +1,56 @@
+export type Shape = "teaching" | "practice";
+export type Status = "unsaved" | "saved" | "new";
+
+/** `notes`, `topics` and `template` are paths relative to `vault`. */
+export interface Settings {
+  vault: string;
+  notes: string;
+  topics: string;
+  template: string;
+  model: { provider: string; id: string } | null;
+}
+
+/** `path` is relative to the vault, without ".md". */
+export interface Topic { name: string; path: string }
+
+/** `notes` lists every .md file in the vault; `folders` are the ones inside the notes folder. */
+export interface VaultIndex { notes: string[]; folders: string[]; topics: Topic[] }
+
+/** `notes` and `summary` hold everything saved so far, not only the last part. */
+export interface SaveRecord {
+  path: string;
+  title: string;
+  covered: string[];
+  notes: string;
+  summary: string;
+  savedAt: string;
+}
+
+export interface Suggestion {
+  summary: string;
+  topics: { name: string; isNew: boolean }[];
+  covered: string[];
+}
+
+export interface OpenSave {
+  mode: "create" | "append";
+  title: string;
+  folder: string;
+  folders: string[];
+  topics: Topic[];
+  hasNotes: boolean;
+  nothingNew: boolean;
+  warning: "" | "old-note-may-exist" | "last-save-interrupted";
+}
+
+/** `confirmed` means the learner accepted the warning from `OpenSave`. */
+export interface SaveRequest {
+  sessionId: string;
+  shape: Shape;
+  title: string;
+  folder: string;
+  topics: string[];
+  summary: string;
+  covered: string[];
+  confirmed: boolean;
+}
