@@ -63,7 +63,7 @@ export type KeynoteDescriber = (
 ) => Promise<Map<number, string>>;
 
 function indexFile(absPath: string): string {
-	return path.join(slideDeckDir(absPath), "index.json");
+	return path.join(/* turbopackIgnore: true */ slideDeckDir(absPath), "index.json");
 }
 
 /** Split pdfExtract's `--- Page N ---` output into per-page text. */
@@ -151,7 +151,7 @@ function inflight(): Map<string, Promise<SlideIndex>> {
 
 function readCached(file: string): SlideIndex | null {
 	try {
-		const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as SlideIndex;
+		const parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ file, "utf8")) as SlideIndex;
 		return parsed.version === SLIDE_INDEX_VERSION && Array.isArray(parsed.slides) ? parsed : null;
 	} catch {
 		return null;

@@ -14,6 +14,9 @@ import { getHeadless } from "./subagents/headless.ts";
  * path together with the file's size and mtime — an edited PDF gets a
  * fresh key, so a stale render is never served. Writes go through a temp
  * file + rename, so a reader never sees a half-written PNG.
+ *
+ * turbopackIgnore: without it the packaging trace matches these paths against
+ * the repository, and the desktop build refuses the stray source files.
  */
 
 /** Slide render DPI: sharp on a laptop screen, ~150-400 KB per slide. */
@@ -21,7 +24,7 @@ export const SLIDE_DPI = 144;
 
 /** Cache root (test seam: follows LH_DATA_DIR through PATHS.data). */
 export function slidesDir(): string {
-	return path.join(PATHS.data, "slides");
+	return path.join(/* turbopackIgnore: true */ PATHS.data, "slides");
 }
 
 function cacheKey(absPath: string, stat: fs.Stats): string {
@@ -32,12 +35,12 @@ function cacheKey(absPath: string, stat: fs.Stats): string {
  *  live here, keyed to this exact file version. */
 export function slideDeckDir(absPath: string): string {
 	const stat = fs.statSync(absPath);
-	return path.join(slidesDir(), cacheKey(absPath, stat));
+	return path.join(/* turbopackIgnore: true */ slidesDir(), cacheKey(absPath, stat));
 }
 
 /** Where a page's render lives (may not exist yet). */
 export function slideCacheFile(absPath: string, page: number): string {
-	return path.join(slideDeckDir(absPath), `p${page}.png`);
+	return path.join(/* turbopackIgnore: true */ slideDeckDir(absPath), `p${page}.png`);
 }
 
 /**
@@ -48,7 +51,7 @@ export function slideCacheFile(absPath: string, page: number): string {
 export async function slidePng(absPath: string, page: number): Promise<Buffer> {
 	const file = slideCacheFile(absPath, page);
 	try {
-		return fs.readFileSync(file);
+		return fs.readFileSync(/* turbopackIgnore: true */ file);
 	} catch {
 		// not cached yet: render below
 	}
