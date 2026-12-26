@@ -11,7 +11,7 @@ import { BrailleSpinner } from "./braille-spinner";
 import { Textarea } from "./ui/textarea";
 import { FloatingPinButton, FloatingWindow, FloatingWindowHeader } from "./floating-window";
 import type { FloatingFrame, FloatingViewport } from "./floating-window-geometry";
-import { placeSideThread } from "./side-thread-float";
+import { placeSideThread, sideThreadWidth } from "./side-thread-float";
 import { nativeSelectionAction, type SelectionAction } from "./selection-action-registry";
 import type { SideThreadAnchor, SideThreadOpenArgs, SideThreadState } from "./use-side-thread";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -199,6 +199,10 @@ function anchorPlacement(anchor: SideThreadAnchor, composer: () => HTMLElement |
 	return { kind, rect: new DOMRect(Math.max(8, window.innerWidth - 440), 80, 400, 0) };
 }
 
+/** The main chat column, which the agents and slides column can narrow. */
+const chatColumn = (box: HTMLElement) => box.parentElement?.firstElementChild;
+const sideBoxMinWidth = (box: HTMLElement) => sideThreadWidth(chatColumn(box)?.getBoundingClientRect());
+
 /** Retains #451's anchored placement and draggable header; all eight
  * borders/corners resize the floating window without changing the dock.
  * Render as native session content, not a body portal: whole-session surfaces
@@ -212,17 +216,18 @@ export function SideThreadPopover({ state, chatId, composer, dockAnchor, onIniti
 	const anchor = state.anchor;
 	const observeAnchor = useCallback((box: HTMLElement) => ({
 		// The main column moves when a right tab opens/resizes; the dock can reflow on its own.
-		area: box.parentElement?.firstElementChild,
+		area: chatColumn(box),
 		dock: anchor.kind === "composer" ? dockAnchor?.() : null,
 	}), [anchor.kind, dockAnchor]);
 	const place = useCallback((box: HTMLElement, viewport: FloatingViewport) => {
 		const content = box.firstElementChild as HTMLElement | null;
 		const scroller = box.querySelector<HTMLElement>("[data-side-scroll]");
 		const natural = (content?.scrollHeight ?? 0) + (scroller ? scroller.scrollHeight - scroller.clientHeight : 0);
-		return placeSideThread({ ...anchorPlacement(anchor, composer, dockAnchor), viewport, contentHeight: natural + 26 });
+		return placeSideThread({ ...anchorPlacement(anchor, composer, dockAnchor), viewport, contentHeight: natural + 26,
+			area: chatColumn(box)?.getBoundingClientRect() });
 	}, [anchor, composer, dockAnchor]);
 	return <FloatingWindow boxRef={boxRef} title="Side question" testId="side-thread-popover" resizeTestPrefix="side-thread-resize"
-		zIndex={60} place={place} observeAnchor={observeAnchor} initialFrame={state.initialFrame} onFrameCommit={onFrameCommit}
+		zIndex={60} place={place} minWidth={sideBoxMinWidth} observeAnchor={observeAnchor} initialFrame={state.initialFrame} onFrameCommit={onFrameCommit}
 		onPlaced={() => {
 			const box = boxRef.current;
 			if (!box || state.restored) return;

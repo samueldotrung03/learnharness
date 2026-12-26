@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { placeSideThread } from "../components/side-thread-float.ts";
+import { placeSideThread, sideThreadWidth } from "../components/side-thread-float.ts";
 import { clampDragged, fitFloatingHeightAt as fitSideThreadFrame, fitFloatingFrame as fitResizableSideThreadFrame, resizeFloatingFrame as resizeSideThread, FLOATING_WINDOW_MIN_HEIGHT as SIDE_THREAD_MIN_HEIGHT, FLOATING_WINDOW_WIDTH as SIDE_THREAD_WIDTH, type FloatingResizeEdge as SideThreadResizeEdge } from "../components/floating-window-geometry.ts";
 
 const viewport = { width: 1400, height: 900 };
@@ -32,6 +32,47 @@ describe("placeSideThread", () => {
 	it("keeps a narrow window's popover inside it", () => {
 		const p = placeSideThread({ kind: "rect", rect: { left: 10, right: 50, top: 100, bottom: 120 }, viewport: { width: 300, height: 900 }, contentHeight: 100 });
 		assert.equal(p.style.width, 300 - 16);
+	});
+
+	it("stays between the edges of a chat narrowed by the agents column", () => {
+		const narrow = { width: 1024, height: 860 };
+		for (const area of [{ left: 288, right: 594 }, { left: 288, right: 684 }]) {
+			const p = placeSideThread({ kind: "rect", rect: { left: area.right - 26, right: area.right - 2, top: 300, bottom: 324 }, viewport: narrow, contentHeight: 200, area });
+			assert.equal(p.style.width, area.right - area.left - 16);
+			assert.equal(p.style.left, area.left + 8);
+		}
+	});
+
+	it("keeps its full width and place in a wide chat", () => {
+		const anchor = { kind: "rect", rect: { left: 1100, right: 1124, top: 300, bottom: 324 }, viewport, contentHeight: 200 } as const;
+		assert.deepEqual(placeSideThread({ ...anchor, area: { left: 288, right: 1400 } }), placeSideThread(anchor));
+	});
+
+	it("keeps a usable width when the chat is too narrow for it, and stays in the window", () => {
+		const p = placeSideThread({ kind: "rect", rect: { left: 360, right: 384, top: 300, bottom: 324 }, viewport: { width: 390, height: 800 }, contentHeight: 200, area: { left: 288, right: 390 } });
+		assert.equal(p.style.width, 280);
+		assert.equal(p.style.left, 390 - 8 - 280);
+	});
+
+	it("ignores the chat's edges for an anchor outside the chat", () => {
+		const anchor = { kind: "rect", rect: { left: 900, right: 1000, top: 300, bottom: 324 }, viewport, contentHeight: 200 } as const;
+		assert.deepEqual(placeSideThread({ ...anchor, area: { left: 288, right: 684 } }), placeSideThread(anchor));
+	});
+});
+
+describe("a side box narrowed to fit the chat", () => {
+	const min = sideThreadWidth({ left: 288, right: 594 });
+	const frame = { x: 296, y: 300, width: 290, height: 200 };
+	it("does not widen when dragged or resized", () => {
+		assert.equal(min, 290);
+		assert.deepEqual(fitResizableSideThreadFrame({ ...frame, x: 320 }, viewport, min), { ...frame, x: 320 });
+		assert.deepEqual(resizeSideThread(frame, "s", { x: 0, y: 40 }, viewport, min), { ...frame, height: 240 });
+		assert.equal(resizeSideThread(frame, "e", { x: -2000, y: 0 }, viewport, min).width, 290);
+	});
+	it("returns to its normal minimum once the chat is wide or unmeasured", () => {
+		for (const area of [{ left: 288, right: 1400 }, { left: 0, right: 0 }, undefined]) {
+			assert.equal(fitResizableSideThreadFrame(frame, viewport, sideThreadWidth(area)).width, SIDE_THREAD_WIDTH);
+		}
 	});
 });
 

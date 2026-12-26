@@ -45,12 +45,14 @@ type PlaceWindow = (box: HTMLElement, viewport: FloatingViewport) => FloatingPla
 
 /** A painted floating frame; placement and the lifetime of its contents are
  * supplied by its caller. The chrome never takes focus on drag or resize. */
-export function FloatingWindow({ boxRef, title, place, observeAnchor, onPlaced, initialFrame, onFrameCommit, testId, resizeTestPrefix,
+export function FloatingWindow({ boxRef, title, place, observeAnchor, minWidth, onPlaced, initialFrame, onFrameCommit, testId, resizeTestPrefix,
 	zIndex, className, avoidWindowControls = false, docked = false, children }: {
 	boxRef: RefObject<HTMLDivElement | null>;
 	title: string;
 	place: PlaceWindow;
 	observeAnchor?: (box: HTMLElement) => { area?: Element | null; dock?: Element | null };
+	/** The narrowest allowed width right now; the shared default when omitted. */
+	minWidth?: (box: HTMLElement) => number;
 	avoidWindowControls?: boolean;
 	docked?: boolean;
 	onPlaced?: () => void;
@@ -87,7 +89,7 @@ export function FloatingWindow({ boxRef, title, place, observeAnchor, onPlaced, 
 			const viewport = floatingViewport(win, avoidWindowControls);
 			const frame = frameRef.current;
 			if (frame) {
-				const next = fitFloatingFrame(frame, viewport);
+				const next = fitFloatingFrame(frame, viewport, minWidth?.(box));
 				if (next.x !== frame.x || next.y !== frame.y || next.width !== frame.width || next.height !== frame.height) setFrame(next);
 			} else measurePlacement(box, viewport);
 		};
@@ -115,7 +117,7 @@ export function FloatingWindow({ boxRef, title, place, observeAnchor, onPlaced, 
 			if (followAnchor) win.removeEventListener("scroll", rePlace, true);
 			win.removeEventListener("resize", rePlace);
 		};
-	}, [avoidWindowControls, boxRef, docked, followAnchor, measurePlacement, observeAnchor]);
+	}, [avoidWindowControls, boxRef, docked, followAnchor, measurePlacement, minWidth, observeAnchor]);
 	const placed = !docked && (placement !== null || frame !== null);
 	useEffect(() => { if (placed) placedCallback.current?.(); }, [placed]);
 
@@ -143,13 +145,15 @@ export function FloatingWindow({ boxRef, title, place, observeAnchor, onPlaced, 
 		const rect = box.getBoundingClientRect();
 		const current = frameRef.current ?? { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
 		const origin = { x: event.clientX, y: event.clientY };
+		// A gesture never widens the box by itself, even if there is more room now.
+		const narrowest = minWidth && Math.min(minWidth(box), current.width);
 		let changed: FloatingFrame | undefined;
 		setFrame(current);
 		track(event, move => {
 			const travel = { x: move.clientX - origin.x, y: move.clientY - origin.y };
 			const viewport = floatingViewport(win, avoidWindowControls);
-			changed = edge ? resizeFloatingFrame(current, edge, travel, viewport)
-				: fitFloatingFrame({ ...current, x: current.x + travel.x, y: current.y + travel.y }, viewport);
+			changed = edge ? resizeFloatingFrame(current, edge, travel, viewport, narrowest)
+				: fitFloatingFrame({ ...current, x: current.x + travel.x, y: current.y + travel.y }, viewport, narrowest);
 			setFrame(changed);
 		}, () => { if (changed) onFrameCommit?.(changed); });
 	};

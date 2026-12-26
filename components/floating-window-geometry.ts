@@ -54,23 +54,23 @@ export function fitFloatingHeightAt(frame: { x: number; y: number; height: numbe
 }
 
 /** Viewport bounds win over the preferred minimum in small windows. */
-export function fitFloatingFrame(frame: FloatingFrame, viewport: FloatingViewport): FloatingFrame {
-	const width = Math.min(Math.max(0, viewport.width - 2 * FLOATING_WINDOW_EDGE), Math.max(FLOATING_WINDOW_WIDTH, frame.width));
+export function fitFloatingFrame(frame: FloatingFrame, viewport: FloatingViewport, narrowest = FLOATING_WINDOW_WIDTH): FloatingFrame {
+	const width = Math.min(Math.max(0, viewport.width - 2 * FLOATING_WINDOW_EDGE), Math.max(narrowest, frame.width));
 	return { ...fitFloatingHeightAt(frame, width, viewport), width };
 }
 
 /** Each handle keeps its opposite edge fixed, except when window/native
  * control clearance makes that impossible. Pure horizontal resizing leaves
  * the current height alone; vertical resizing retains the 160px minimum. */
-export function resizeFloatingFrame(frame: FloatingFrame, edge: FloatingResizeEdge, travel: { x: number; y: number }, viewport: FloatingViewport): FloatingFrame {
-	const start = fitFloatingFrame(frame, viewport);
+export function resizeFloatingFrame(frame: FloatingFrame, edge: FloatingResizeEdge, travel: { x: number; y: number }, viewport: FloatingViewport, narrowest = FLOATING_WINDOW_WIDTH): FloatingFrame {
+	const start = fitFloatingFrame(frame, viewport, narrowest);
 	const gap = FLOATING_WINDOW_EDGE;
-	const minWidth = Math.min(FLOATING_WINDOW_WIDTH, Math.max(0, viewport.width - 2 * gap));
+	const minWidth = Math.min(narrowest, Math.max(0, viewport.width - 2 * gap));
 	const minHeight = Math.min(FLOATING_WINDOW_MIN_HEIGHT, Math.max(0, viewport.height - 2 * gap));
 	let left = start.x, right = start.x + start.width, top = start.y, bottom = start.y + start.height;
 	if (edge.includes("w")) left = Math.max(gap, Math.min(right - minWidth, left + travel.x));
 	if (edge.includes("e")) right = Math.min(viewport.width - gap, Math.max(left + minWidth, right + travel.x));
 	if (edge.includes("n")) top = Math.max(gap, Math.min(bottom - minHeight, top + travel.y));
 	if (edge.includes("s")) bottom = Math.min(viewport.height - gap, Math.max(top + minHeight, bottom + travel.y));
-	return fitFloatingFrame({ x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }, viewport);
+	return fitFloatingFrame({ x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }, viewport, narrowest);
 }

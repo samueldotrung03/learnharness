@@ -5,6 +5,16 @@ import { clampDragged, fitFloatingHeight, FLOATING_WINDOW_EDGE as EDGE, FLOATING
 type Rect = { left: number; right: number; top: number; bottom: number };
 const GAP = 8;
 const CAP_VH = 0.6;
+/** Below this the side editor is unusable, so the box may cross the chat's edge. */
+const NARROWEST = 280;
+
+type Area = { left: number; right: number };
+
+/** The normal width, or what fits between the edges of a narrower chat. */
+export function sideThreadWidth(area?: Area): number {
+	if (!area || area.right <= area.left) return WIDTH;
+	return Math.min(WIDTH, Math.max(NARROWEST, area.right - area.left - 2 * EDGE));
+}
 
 function clearTrafficLights(placement: FloatingPlacement, contentHeight: number, viewport: FloatingViewport): FloatingPlacement {
 	if (!viewport.trafficLights) return placement;
@@ -17,11 +27,13 @@ function clearTrafficLights(placement: FloatingPlacement, contentHeight: number,
 	return { style: { left: at.x, top: at.y, width: style.width }, maxHeight: Math.min(maxHeight, viewport.height - at.y - EDGE) };
 }
 
-export function placeSideThread({ kind, rect, viewport, contentHeight }: {
+export function placeSideThread({ kind, rect, viewport, contentHeight, area }: {
 	kind: "composer" | "dock" | "rect";
 	rect: Rect;
 	viewport: FloatingViewport;
 	contentHeight: number;
+	/** The chat's edges; they apply only to an anchor inside the chat. */
+	area?: Area;
 }): FloatingPlacement {
 	if (kind === "composer" || kind === "dock") {
 		const cap = CAP_VH * viewport.height;
@@ -36,10 +48,13 @@ export function placeSideThread({ kind, rect, viewport, contentHeight }: {
 			maxHeight,
 		}, contentHeight, viewport);
 	}
-	const width = Math.min(WIDTH, viewport.width - 2 * EDGE);
+	const middle = (rect.left + rect.right) / 2;
+	const chat = area && middle >= area.left && middle <= area.right ? area : undefined;
+	const width = Math.min(sideThreadWidth(chat), viewport.width - 2 * EDGE);
 	const placed = computeMenuPlacement(rect, viewport, contentHeight, "down", "right");
 	const right = (placed.style.right as number | undefined) ?? 0;
-	const left = Math.max(EDGE, Math.min(viewport.width - right - width, viewport.width - width - EDGE));
+	const rightEdge = Math.min(viewport.width, chat?.right ?? viewport.width) - EDGE;
+	const left = Math.max(EDGE, Math.min(Math.max(viewport.width - right - width, (chat?.left ?? 0) + EDGE), rightEdge - width));
 	return clearTrafficLights({
 		style: {
 			left,
