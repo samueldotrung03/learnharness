@@ -41,6 +41,7 @@ test("writes an added part with its topics and new notes", () => {
   assert.equal(addedPart({ now: new Date(2026, 11, 28), links: ["[[Biology]]", "[[Cells]]"], summary: "- Myelin speeds signals.", notes: "fast!" }),
     "## Added 2026-12-28\nTag: [[Biology]] [[Cells]]\n\n- Myelin speeds signals.\n\n### My notes\nfast!\n");
   assert.equal(addedPart({ now: new Date(2026, 11, 28), links: [], summary: "- New.", notes: "" }), "## Added 2026-12-28\n\n- New.\n");
+  assert.equal(addedPart({ now: new Date(2026, 11, 28), links: ["[[Cells]]"], summary: "", notes: "late" }), "## Added 2026-12-28\nTag: [[Cells]]\n\n### My notes\nlate\n");
 });
 
 test("adds a part before the last References heading and changes nothing else", () => {

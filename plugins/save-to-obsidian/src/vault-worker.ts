@@ -67,7 +67,7 @@ function list(root: string, start: string) {
   return { files, folders };
 }
 
-type Request = { id: number; op: string; vault: string; path: string; text: string; at: number; hash: string };
+type Request = { id: number; op: string; vault: string; path: string; text: string; at: number; size: number; hash: string };
 const operations: Record<string, (root: string, request: Request) => unknown> = {
   list: (root, { path: start }) => list(root, start),
   isFile: (root, { path: file }) => { fs.closeSync(openNote(root, file, fs.constants.O_RDONLY)); },
@@ -107,6 +107,24 @@ const operations: Record<string, (root: string, request: Request) => unknown> = 
       const saved = Buffer.alloc(at + tail.length);
       fs.readSync(handle, saved, 0, saved.length, 0);
       if (!saved.equals(Buffer.concat([old.subarray(0, at), tail]))) throw new Refusal("unreadable", `"${file}" was not saved correctly.`);
+    } finally { fs.closeSync(handle); }
+  },
+  /** Works in bytes, because a write can stop in the middle of a character. */
+  settle(root, { path: file, text, at, size, hash }) {
+    const handle = openNote(root, file, fs.constants.O_RDWR);
+    try {
+      const now = fs.readFileSync(handle), tail = Buffer.from(text, "utf8");
+      if (size && hashOf(now) === hash) return "untouched";
+      const oldTail = tail.subarray(tail.length - (size - at)), written = now.subarray(at);
+      let same = 0;
+      while (same < written.length && written[same] === tail[same]) same++;
+      const cutPartway = written.subarray(same).equals(oldTail.subarray(same)) && hashOf(Buffer.concat([now.subarray(0, at), oldTail])) === hash;
+      // Checked first: the new part can be complete while the text after it is still cut.
+      if (cutPartway) {
+        if (same < tail.length) writeAll(handle, tail, at);
+        return "saved";
+      }
+      return now.includes(tail.subarray(0, tail.length - oldTail.length)) ? "saved" : "unclear";
     } finally { fs.closeSync(handle); }
   },
 };

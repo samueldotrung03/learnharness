@@ -17,12 +17,14 @@ export interface Vault {
   create(vault: string, path: string, text: string): Promise<void>;
   /** Replaces everything from byte `at` with `text`, only if the note still has `expectedHash`. */
   insert(vault: string, path: string, at: number, text: string, expectedHash: string): Promise<void>;
+  /** Reports what an interrupted write left behind, and finishes one cut partway. */
+  settle(vault: string, path: string, write: { at: number; size: number; tail: string; before: string }): Promise<"saved" | "untouched" | "unclear">;
   /** Looks for the note whose properties name this lesson. */
   find(vault: string, folder: string, lessonId: string): Promise<{ path: string | null; unreadable: number }>;
   close(): void;
 }
 
-type Request = { vault: string; path: string; text?: string; at?: number; hash?: string };
+type Request = { vault: string; path: string; text?: string; at?: number; size?: number; hash?: string };
 type Reply = { id: number; value?: unknown; error?: { code: VaultCode; message: string } };
 
 function workerEnv(): NodeJS.ProcessEnv {
@@ -96,6 +98,7 @@ export function openVault(workerFile: string, limits = { file: 5_000, search: 60
     read: (vault, path) => ask("read", { vault, path }),
     create: (vault, path, text) => ask("create", { vault, path, text }),
     insert: (vault, path, at, text, hash) => ask("insert", { vault, path, at, text, hash }),
+    settle: (vault, path, { at, size, tail, before }) => ask("settle", { vault, path, at, size, text: tail, hash: before }),
     async find(vault, folder, lessonId) {
       const deadline = Date.now() + limits.search;
       const { files } = await list(vault, folder);

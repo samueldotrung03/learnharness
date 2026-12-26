@@ -2,7 +2,8 @@ import type { Topic } from "./types.ts";
 
 const two = (value: number) => String(value).padStart(2, "0");
 const isoDate = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-const key = (name: string) => name.normalize("NFC").toLowerCase();
+/** Names that differ only in letter case or accent form are the same name. */
+export const nameKey = (name: string) => name.normalize("NFC").toLowerCase();
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
 const isBlank = (text: string) => !text.trim();
 /** Typed notes keep their indentation; only blank lines around them go. */
@@ -15,7 +16,7 @@ export function fileTitle(title: string): string {
 }
 
 export function nameTaken(name: string, notes: readonly string[]): boolean {
-  return notes.some(note => key(baseName(note)) === key(name));
+  return notes.some(note => nameKey(baseName(note)) === nameKey(name));
 }
 
 export function freeTitle(title: string, notes: readonly string[]): string {
@@ -28,12 +29,12 @@ export function freeTitle(title: string, notes: readonly string[]): string {
 
 /** Obsidian resolves a plain link by name, so a shared name needs the full path. */
 export function topicLink(topic: Topic, notes: readonly string[]): string {
-  const shared = notes.some(note => key(note) !== key(`${topic.path}.md`) && key(baseName(note)) === key(topic.name));
+  const shared = notes.some(note => nameKey(note) !== nameKey(`${topic.path}.md`) && nameKey(baseName(note)) === nameKey(topic.name));
   return `[[${shared ? topic.path : topic.name}]]`;
 }
 
 export function linkedTopics(note: string): Set<string> {
-  return new Set([...note.matchAll(/\[\[([^\]|#]+)/g)].map(match => key(baseName(match[1]!.trim()))));
+  return new Set([...note.matchAll(/\[\[([^\]|#]+)/g)].map(match => nameKey(baseName(match[1]!.trim()))));
 }
 
 export function newNoteLines(before: string, now: string): string {
@@ -69,8 +70,9 @@ LearnHarness lesson, ${isoDate(o.now)}
 
 export function addedPart(o: { now: Date; links: string[]; summary: string; notes: string }): string {
   const tag = o.links.length ? `Tag: ${o.links.join(" ")}\n` : "";
+  const summary = isBlank(o.summary) ? "" : `\n${o.summary.trim()}\n`;
   const notes = isBlank(o.notes) ? "" : `\n### My notes\n${trimLines(o.notes)}\n`;
-  return `## Added ${isoDate(o.now)}\n${tag}\n${o.summary.trim()}\n${notes}`;
+  return `## Added ${isoDate(o.now)}\n${tag}${summary}${notes}`;
 }
 
 /** Character index of the last `# References` heading outside code fences. */
