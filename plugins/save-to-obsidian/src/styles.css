@@ -1,0 +1,46 @@
+.lh-obsidian-window {
+  display: flex;
+  flex-direction: column;
+  gap: .875rem;
+  width: min(36rem, 100%);
+  padding: 1.25rem;
+  color: var(--foreground);
+}
+.lh-obsidian-window [hidden], .lh-obsidian-list [hidden] { display: none; }
+.lh-obsidian-title { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.lh-obsidian-field { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .5rem; align-items: start; }
+.lh-obsidian-label { padding-top: .375rem; font-size: .875rem; color: var(--muted-foreground); }
+.lh-obsidian-field-body { display: grid; gap: .375rem; min-width: 0; }
+.lh-obsidian-fixed { padding-top: .25rem; overflow-wrap: anywhere; }
+.lh-obsidian-hint, .lh-obsidian-status { margin: 0; font-size: .8125rem; color: var(--muted-foreground); }
+.lh-obsidian-status { min-height: 1.25rem; text-align: right; }
+.lh-obsidian-problem { color: var(--destructive); text-align: left; }
+.lh-obsidian-message { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.lh-obsidian-warning { margin: 0; padding: .625rem .75rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--muted); line-height: 1.45; }
+.lh-obsidian-failure { display: grid; justify-items: start; gap: .5rem; font-size: .875rem; }
+.lh-obsidian-buttons { display: flex; justify-content: flex-end; gap: .5rem; }
+
+.lh-obsidian-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; min-height: 2rem; }
+.lh-obsidian-chip { display: inline-flex; align-items: center; gap: .375rem; max-width: 100%; padding: 0 .125rem 0 .625rem; border: 1px solid var(--border); border-radius: 999px; background: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.lh-obsidian-chip-new { color: var(--muted-foreground); }
+.lh-obsidian-chip-remove { width: 1.5rem; height: 1.5rem; border-radius: 999px; line-height: 1; color: var(--muted-foreground); cursor: pointer; }
+.lh-obsidian-chip-remove:hover { color: var(--foreground); background: var(--accent); }
+.lh-obsidian-chip-remove:focus-visible, .lh-obsidian-row-title:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+.lh-obsidian-picker { display: grid; gap: .5rem; width: 17rem; max-width: 100%; }
+.lh-obsidian-choices { max-height: 14rem; overflow-y: auto; }
+.lh-obsidian-choice { padding: .375rem .5rem; border-radius: .375rem; font-size: .875rem; cursor: pointer; overflow-wrap: anywhere; }
+.lh-obsidian-choice:hover, .lh-obsidian-choice[aria-selected="true"] { background: var(--accent); color: var(--accent-foreground); }
+
+.lh-obsidian-list { display: grid; gap: 1rem; max-width: 48rem; margin: 0 auto; padding: 1.5rem 1.25rem; color: var(--foreground); }
+.lh-obsidian-rows { margin: 0; padding: 0; list-style: none; }
+.lh-obsidian-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid var(--border); }
+.lh-obsidian-row-text { min-width: 0; }
+.lh-obsidian-row-title { max-width: 100%; text-align: left; font-weight: 500; overflow-wrap: anywhere; cursor: pointer; }
+.lh-obsidian-row-title:hover { text-decoration: underline; }
+.lh-obsidian-row-actions { display: flex; flex-shrink: 0; gap: .375rem; }
+
+@media (max-width: 480px) {
+  .lh-obsidian-field { grid-template-columns: minmax(0, 1fr); gap: .125rem; }
+  .lh-obsidian-row { align-items: flex-start; }
+}

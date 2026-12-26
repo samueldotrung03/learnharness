@@ -15,6 +15,9 @@ export const SETTING_NAMES: Record<keyof Settings, string> = {
   vault: "Vault folder", notes: "Notes folder", topics: "Topics folder", template: "Topic template", model: "AI model",
 };
 
+/** What the settings page shows. `value` in `models` is JSON of `Settings["model"]`. */
+export interface SettingsView { settings: Settings; missing: (keyof Settings)[]; models: { value: string; label: string }[] }
+
 export interface Topic { name: string; path: string }
 
 /** `notes` lists every .md file in the vault; `folders` are the ones inside the notes folder. */

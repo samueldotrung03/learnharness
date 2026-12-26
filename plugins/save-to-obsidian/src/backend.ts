@@ -4,7 +4,7 @@ import { lessonParts, lessonStatus, taughtIds } from "./lesson.ts";
 import { createSaving } from "./saving.ts";
 import { lessonState, openState } from "./state.ts";
 import { modelOptions, suggest } from "./summary.ts";
-import { SETTING_NAMES, type SaveRequest, type Settings, type Shape } from "./types.ts";
+import { SETTING_NAMES, type SaveRequest, type Settings, type SettingsView, type Shape } from "./types.ts";
 import { openVault } from "./vault.ts";
 
 type Check = (value: unknown) => boolean;
@@ -45,7 +45,7 @@ export function activate(ctx: PluginBackendContext): () => Promise<void> {
     return { ...settings, model: settings.model };
   }
   const models = async () => modelOptions(await ctx.inference.catalog());
-  async function settingsView() {
+  async function settingsView(): Promise<SettingsView> {
     const { settings } = await state.read();
     return { settings, missing: missingOf(settings), models: await models().catch(() => []) };
   }
