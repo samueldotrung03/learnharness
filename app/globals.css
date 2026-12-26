@@ -219,7 +219,7 @@ body {
    equal native scrollbar space on both sides; keep equal padding here too,
    including the reservation for the action rail. At a capped width X the
    usable text stays X − 2rem, the same measure as a bottom card's content. */
-.lh-chat-session-layout {
+.lh-chat-session-pane {
 	container: lh-chat-session / inline-size;
 	--lh-compact-action-width: calc(var(--spacing) * 7);
 }
@@ -239,7 +239,8 @@ body {
 
 /* When the dock fills the available chat pane, its shell shares the
    transcript's inset. Base the breakpoint on this pane, not the window:
-   either sidebar can leave it narrow even in a wide window. */
+   either sidebar, or the agents and slides column beside it, can leave
+   it narrow even in a wide window. */
 @container lh-chat-session (max-width: 46rem) {
 	.lh-transcript-column {
 		--lh-transcript-action-width: var(--lh-compact-action-width);
