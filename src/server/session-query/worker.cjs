@@ -1,5 +1,5 @@
 "use strict";
-const { openQueryDatabase, executeReadOnly, validateSql } = require("./sqlite.cjs");
+const { openQueryDatabase, createLoadBudget, executeReadOnly, validateSql } = require("./sqlite.cjs");
 const { createGrep } = require("./grep.cjs");
 
 // A fresh child serves exactly one SQL read or grep. Setup and projected
@@ -7,11 +7,18 @@ const { createGrep } = require("./grep.cjs");
 let phase = "starting";
 let db;
 let inserts;
+let admit;
 let sql;
 let grep;
 
 function reply(message) {
 	if (process.connected) process.send(message, error => { if (error) process.exit(1); });
+}
+
+function queryError(error) {
+	return error.message === "out of memory" || error.message === "string or blob too big"
+		? "The query needs too much memory. Narrow it with WHERE, or select, sort and compare shorter excerpts with substr()."
+		: error.message.slice(0, 400);
 }
 
 process.on("message", (message) => {
@@ -36,6 +43,7 @@ process.on("message", (message) => {
 			db = openQueryDatabase();
 			db.exec(message.setup.schema);
 			inserts = new Map(Object.entries(message.setup.inserts).map(([table, insert]) => [table, db.prepare(insert)]));
+			admit = createLoadBudget(db);
 			db.exec("BEGIN");
 			phase = "loading";
 			reply({ type: "ready" });
@@ -45,15 +53,21 @@ process.on("message", (message) => {
 			reply({ type: complete ? "ready" : "limit" });
 		} else if (message.type === "query" && (phase === "loading" || phase === "limited") && grep) {
 			phase = "done";
-			reply({ type: "result", result: grep.result(message.coverage, message.scanFinished) });
+			reply({ type: "result", result: grep.result(message.coverage) });
 		} else if (message.type === "load" && phase === "loading") {
+			const admission = admit(message.batch);
+			if (admission !== "ready") {
+				if (admission === "limit") phase = "limited";
+				reply({ type: admission });
+				return;
+			}
 			for (const [table, rows] of Object.entries(message.batch)) {
 				const insert = inserts.get(table);
 				if (!insert) throw new Error("Unrecognized evidence table");
 				for (const row of rows) insert.run(...row);
 			}
 			reply({ type: "ready" });
-		} else if (message.type === "query" && phase === "loading") {
+		} else if (message.type === "query" && (phase === "loading" || phase === "limited")) {
 			phase = "done";
 			db.exec("COMMIT");
 			const result = executeReadOnly(db, sql, new Set(inserts.keys()), message.coverage);
@@ -69,7 +83,7 @@ process.on("message", (message) => {
 		db = undefined;
 		// Setup failures must not reveal source text or runtime paths. Native
 		// SQL errors answer the model's query and are independently bounded.
-		const publicError = message?.type === "query" && !grep ? error.message.slice(0, 400) : "Could not prepare saved session evidence";
+		const publicError = message?.type === "query" && !grep ? queryError(error) : "Could not prepare saved session evidence";
 		reply({ type: "error", error: publicError });
 	}
 });

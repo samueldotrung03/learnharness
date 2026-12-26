@@ -6,8 +6,10 @@ const MAX_SAVED_FILE_BYTES = 32 * 1024 * 1024;
 
 // This projection, not the native storage schema or provider replay, is
 // the SQL contract. Rows are loaded into a fresh in-memory database.
+// The prose tables keep their rowid: WITHOUT ROWID moves any row above about
+// 1 KB to an overflow page of its own, which wastes most of the memory limit.
 const inserts = (table: string, count: number) => `INSERT INTO ${table} VALUES (${Array<string>(count).fill("?").join(", ")})`;
-const setup: SessionSqlSetup = {
+export const sessionSqlSetup: SessionSqlSetup = {
 	schema: `
 		CREATE TABLE sessions (
 			session_id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL,
@@ -21,13 +23,13 @@ const setup: SessionSqlSetup = {
 			other_text TEXT, thinking TEXT, reading_thinking TEXT, correct INTEGER, dont_know INTEGER,
 			dismissed INTEGER, confidence INTEGER, reveal_text TEXT, outcome TEXT, rung TEXT, miss_class TEXT,
 			PRIMARY KEY (session_id, message_index, part_index)
-		) STRICT, WITHOUT ROWID;
+		) STRICT;
 		CREATE TABLE side_messages (
 			session_id TEXT NOT NULL, thread_id TEXT NOT NULL, message_index INTEGER NOT NULL,
 			message_id TEXT NOT NULL, at_ms INTEGER, role TEXT NOT NULL, text TEXT NOT NULL,
 			anchor_message_id TEXT, anchor_part_id TEXT, anchor_block_index INTEGER,
 			PRIMARY KEY (session_id, thread_id, message_index)
-		) STRICT, WITHOUT ROWID;
+		) STRICT;
 	`,
 	inserts: { sessions: inserts("sessions", 5), events: inserts("events", 27), side_messages: inserts("side_messages", 10) },
 };
@@ -55,7 +57,8 @@ async function* savedEvidence(
 }
 
 async function* sqlBatches(signal: AbortSignal): AsyncGenerator<SessionSqlBatch | null> {
-	for await (const evidence of savedEvidence(signal)) {
+	// Newest first: a history beyond the memory limit loses its oldest sessions.
+	for await (const evidence of savedEvidence(signal, { newestFirst: true })) {
 		if (!evidence) { yield null; continue; }
 		const { id, title, kind, createdAt, updatedAt } = evidence;
 		yield {
@@ -76,7 +79,7 @@ async function* sqlBatches(signal: AbortSignal): AsyncGenerator<SessionSqlBatch 
 }
 
 export function querySavedSessions(sql: string, signal?: AbortSignal) {
-	return runSessionSql(setup, sqlBatches, sql, signal);
+	return runSessionSql(sessionSqlSetup, sqlBatches, sql, signal);
 }
 
 export function grepSavedSessions(input: SessionGrepInput, signal?: AbortSignal) {

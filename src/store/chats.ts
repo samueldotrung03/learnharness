@@ -184,7 +184,7 @@ function getChat(id: string): StoredChatRecord | null {
 export async function* readSavedChatsForEvidence(
 	maxFileBytes: number,
 	signal: AbortSignal,
-	options?: { sessionId?: string; ordered?: boolean },
+	options?: { sessionId?: string; ordered?: boolean; newestFirst?: boolean },
 ): AsyncGenerator<ChatRecord | null> {
 	signal.throwIfAborted();
 	let directory: fs.Dir;
@@ -208,11 +208,24 @@ export async function* readSavedChatsForEvidence(
 	// reading bodies, so first matches don't depend on directory enumeration.
 	const entries = options?.ordered
 		? (await Array.fromAsync(candidates())).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-		: candidates();
+		: options?.newestFirst ? await newestFirst(candidates(), signal) : candidates();
 	for await (const { id, isFile } of entries) {
 		signal.throwIfAborted();
 		yield isFile && /^[A-Za-z0-9_-]+$/.test(id) ? await readEvidenceFile(id, maxFileBytes, signal) : null;
 	}
+}
+
+/** Most recently saved first, by file time: no record is opened to sort. */
+async function newestFirst<Entry extends { id: string }>(entries: AsyncIterable<Entry>, signal: AbortSignal): Promise<Entry[]> {
+	const dated: { entry: Entry; savedAt: number }[] = [];
+	for await (const entry of entries) {
+		signal.throwIfAborted();
+		let savedAt = 0;
+		// chatFile also throws for a stray file whose name is not a chat id.
+		try { savedAt = (await fs.promises.lstat(/* turbopackIgnore: true */ chatFile(entry.id))).mtimeMs; } catch { /* sorts last, then counts as skipped */ }
+		dated.push({ entry, savedAt });
+	}
+	return dated.sort((a, b) => b.savedAt - a.savedAt).map(({ entry }) => entry);
 }
 
 async function readEvidenceFile(id: string, maxFileBytes: number, signal: AbortSignal): Promise<ChatRecord | null> {

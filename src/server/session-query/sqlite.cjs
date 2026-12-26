@@ -5,7 +5,15 @@ const MAX_SQL_BYTES = 16 * 1024;
 const MAX_ROWS = 100;
 const MAX_CELL_BYTES = 2 * 1024;
 const MAX_RESULT_BYTES = 32 * 1024;
-const MAX_HEAP_BYTES = 128 * 1024 * 1024;
+// The query sorts and compares in memory too. DISTINCT, UNION and IN over whole
+// messages build an index that can take several times the size of the loaded text.
+// This is a ceiling, not a reservation; spilling to disk would write lesson text
+// to temporary files.
+const MAX_HEAP_BYTES = 768 * 1024 * 1024;
+const MAX_LOADED_BYTES = 96 * 1024 * 1024;
+// One value or row. Results are copied into JavaScript outside the heap ceiling,
+// so cap them just above the largest session the loading budget admits.
+const MAX_VALUE_BYTES = MAX_LOADED_BYTES / 2 + 1024 * 1024;
 
 // Only stateless, built-in SQL operations. In particular load_extension,
 // filesystem functions, PRAGMA table functions, and module-specific commands
@@ -24,7 +32,7 @@ const functions = new Set(`
 const jsonTables = new Set(["json_each", "json_tree"]);
 
 function openQueryDatabase() {
-	const db = new DatabaseSync(":memory:", { defensive: true, allowExtension: false, enableDoubleQuotedStringLiterals: false });
+	const db = new DatabaseSync(":memory:", { defensive: true, allowExtension: false, enableDoubleQuotedStringLiterals: false, limits: { length: MAX_VALUE_BYTES } });
 	try {
 		db.exec(`PRAGMA trusted_schema = OFF; PRAGMA temp_store = MEMORY; PRAGMA hard_heap_limit = ${MAX_HEAP_BYTES}`);
 		return db;
@@ -32,6 +40,25 @@ function openQueryDatabase() {
 		db.close();
 		throw error;
 	}
+}
+
+/** Whether a session's rows fit in the loading budget: "ready", "limit" once
+ * it is used up, or "skip" for a session too large to ever fit. Asked before the
+ * insert: running into the hard limit can roll back what is already loaded.
+ * A row can take up to twice its size, when only one fits on a page. */
+function createLoadBudget(db) {
+	const pageBytes = db.prepare("PRAGMA page_size").get().page_size;
+	const pages = db.prepare("PRAGMA page_count");
+	const usedBytes = () => pages.get().page_count * pageBytes;
+	const emptyBytes = usedBytes();
+	return (batch) => {
+		let bytes = 0;
+		for (const rows of Object.values(batch)) for (const row of rows) for (const value of row) {
+			bytes += typeof value === "string" ? Buffer.byteLength(value) : 8;
+		}
+		if (emptyBytes + bytes * 2 > MAX_LOADED_BYTES) return "skip";
+		return usedBytes() + bytes * 2 <= MAX_LOADED_BYTES ? "ready" : "limit";
+	};
 }
 
 // SQLite's trivia (outside any parsed statement). StatementSync.sourceSQL is
@@ -152,4 +179,4 @@ function executeReadOnly(db, sql, readableTables, coverage) {
 	return body;
 }
 
-module.exports = { openQueryDatabase, executeReadOnly, validateSql };
+module.exports = { openQueryDatabase, createLoadBudget, executeReadOnly, validateSql };

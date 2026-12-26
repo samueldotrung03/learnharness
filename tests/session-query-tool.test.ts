@@ -61,7 +61,7 @@ test("a fresh prober can retrieve both attempts, distinguish prior cues and pose
 			assert.match(String(result.rows[0]?.[2]), /chain rule/);
 			assert.match(String(result.rows[0]?.[5]), /units convert in sequence/);
 			assert.match(String(result.rows[1]?.[6]), /Adding seems more natural/);
-			assert.deepEqual(result.coverage, { sessions: 4, skipped: 1, complete: false });
+			assert.deepEqual(result.coverage, { sessions: 4, skipped: 1, complete: false, scanFinished: true });
 			return fauxAssistantMessage([fauxToolCall("query_sessions", { sql: chronology }, { id: "context" })], { stopReason: "toolUse" });
 		},
 		(context) => {

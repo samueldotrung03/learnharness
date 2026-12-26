@@ -12,9 +12,9 @@ export type SessionSqlBatch = Readonly<Record<string, readonly (readonly (string
 
 export type SavedEvidence = SessionEvidence & { id: string; title: string; kind: "teach" | "practice"; createdAt: string; updatedAt: string };
 
-type WorkerReply<Result> = { type: "ready" | "limit" } | { type: "result"; result: Result } | { type: "error"; error: string };
+type WorkerReply<Result> = { type: "ready" | "limit" | "skip" } | { type: "result"; result: Result } | { type: "error"; error: string };
 type Initialize = { type: "initialize"; sql: string; setup: SessionSqlSetup } | { type: "initialize_grep"; input: SessionGrepInput };
-type Request = Initialize | { type: "load"; batch: SessionSqlBatch | SavedEvidence } | { type: "query"; coverage: SessionQueryCoverage; scanFinished: boolean };
+type Request = Initialize | { type: "load"; batch: SessionSqlBatch | SavedEvidence } | { type: "query"; coverage: SessionQueryCoverage };
 const DEADLINE_MS = 5_000;
 
 // Next can load separate copies of the runtime in different route bundles.
@@ -107,7 +107,10 @@ async function runEvidenceWorker<Result>(
 					if (batch === null) skipped++;
 					else {
 						const reply = await exchange({ type: "load", batch });
-						sessions++;
+						if (reply.type === "skip") { skipped++; continue; }
+						// Grep stops inside the session it was reading; SQL stops
+						// before the session that no longer fits.
+						if (reply.type === "ready" || initialize.type === "initialize_grep") sessions++;
 						if (reply.type === "limit") { scanFinished = false; break; }
 						if (reply.type !== "ready") throw crashed();
 					}
@@ -116,7 +119,7 @@ async function runEvidenceWorker<Result>(
 				if (bounded.aborted) throw stopped();
 				throw new Error("Could not load saved session evidence", { cause: error });
 			}
-			const reply = await exchange({ type: "query", coverage: { sessions, skipped, complete: scanFinished && skipped === 0 }, scanFinished });
+			const reply = await exchange({ type: "query", coverage: { sessions, skipped, complete: scanFinished && skipped === 0, scanFinished } });
 			if (reply.type !== "result") throw crashed();
 			return reply.result;
 		} finally {

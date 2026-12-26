@@ -19,7 +19,7 @@ test("runs real read-only SQLite with exact aliases, JSON, CTEs and visible cove
 	) SELECT row_number() OVER (ORDER BY value) AS item, value AS item FROM tokens ORDER BY value; -- end`);
 	assert.deepEqual(result, {
 		columns: ["item", "item"], rows: [[1, "first"], [2, "second"]],
-		truncated: { rows: false, cells: false, bytes: false }, coverage: { sessions: 1, skipped: 1, complete: false },
+		truncated: { rows: false, cells: false, bytes: false }, coverage: { sessions: 1, skipped: 1, complete: false, scanFinished: true },
 	});
 	assert.deepEqual((await ask("SELECT NULL, ';', 9007199254740993")).rows, [[null, ";", { integer: "9007199254740993" }]]);
 });

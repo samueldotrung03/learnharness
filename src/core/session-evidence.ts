@@ -53,7 +53,8 @@ export interface SessionEvidence {
 	sideMessages: SideEvidenceMessage[];
 }
 
-export interface SessionQueryCoverage { sessions: number; skipped: number; complete: boolean }
+/** `scanFinished` is false when a limit stopped the read before the last session. */
+export interface SessionQueryCoverage { sessions: number; skipped: number; complete: boolean; scanFinished: boolean }
 type ResultCell = string | number | null | { textPrefix: string; omittedBytes: number } | { hexPrefix: string; omittedBytes: number } | { integer: string } | { real: string };
 export interface SessionQueryResult {
 	columns: string[];
@@ -91,7 +92,7 @@ export type SessionGrepHit = GrepRow & GrepField & {
 export interface SessionGrepResult {
 	hits: SessionGrepHit[];
 	truncated: { hits: boolean; excerpts: boolean; bytes: boolean };
-	coverage: SessionQueryCoverage & { scanFinished: boolean };
+	coverage: SessionQueryCoverage;
 }
 export interface SessionMemory {
 	query: QuerySavedSessions;

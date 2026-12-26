@@ -122,8 +122,8 @@ function createGrep(input) {
 			const label = excerpt(title, 0, 0);
 			return scanRows(id, label, events, false) && scanRows(id, label, sideMessages, true);
 		},
-		result(coverage, scanFinished) {
-			return { hits, truncated, coverage: { ...coverage, scanFinished } };
+		result(coverage) {
+			return { hits, truncated, coverage };
 		},
 	};
 }

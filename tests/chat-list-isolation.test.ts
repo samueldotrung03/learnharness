@@ -43,10 +43,10 @@ for (const sideChats of [{}, "x", [null], [false]]) {
 		await t.test("session query and grep count the damaged file as a coverage gap", async () => {
 			const query = await querySavedSessions("SELECT session_id FROM sessions");
 			assert.deepEqual(query.rows, [[healthy.id]]);
-			assert.deepEqual(query.coverage, { sessions: 1, skipped: 1, complete: false });
+			assert.deepEqual(query.coverage, { sessions: 1, skipped: 1, complete: false, scanFinished: true });
 			const grep = await grepSavedSessions({ pattern: phrase, literal: true });
 			assert.deepEqual(grep.hits.map(hit => hit.session_id), [healthy.id]);
-			assert.deepEqual(grep.coverage, { ...query.coverage, scanFinished: true });
+			assert.deepEqual(grep.coverage, query.coverage);
 			assert.deepEqual(fs.readFileSync(file), bytes);
 		});
 		await t.test("a write refuses the damaged record and leaves the bytes alone", () => {

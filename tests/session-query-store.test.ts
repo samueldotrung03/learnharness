@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, readdir, readFile, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readdir, readFile, rm, symlink, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -41,4 +41,18 @@ test("enumerates fresh native saves without creating data or reading outside the
 test("an already cancelled read does not enumerate records", async () => {
 	const signal = AbortSignal.abort(new Error("cancelled"));
 	await assert.rejects(collect(undefined, signal), /cancelled/);
+});
+
+test("newest-first enumeration follows the save time, not the id", async () => {
+	const chats = path.join(data, "chats");
+	await rm(chats, { recursive: true, force: true });
+	await mkdir(chats);
+	for (const [id, day] of [["b_old", 1], ["a_new", 3], ["c_middle", 2]] as const) {
+		await writeFile(path.join(chats, `${id}.json`), JSON.stringify({ ...cuedCheck, id }));
+		await utimes(path.join(chats, `${id}.json`), new Date(2026, 11, day), new Date(2026, 11, day));
+	}
+	await writeFile(path.join(chats, "sync copy 2.json"), "{}"); // not a chat id: one skipped record, never a failure
+	const ids: (string | undefined)[] = [];
+	for await (const record of readSavedChatsForEvidence(1024 * 1024, new AbortController().signal, { newestFirst: true })) ids.push(record?.id);
+	assert.deepEqual(ids, ["a_new", "c_middle", "b_old", undefined]);
 });
