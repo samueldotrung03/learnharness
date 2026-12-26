@@ -254,6 +254,8 @@ test("session scroll during submit (real Chrome)", { timeout: 180_000 }, async t
 				assert.equal(response?.status(), 200, serverOutput);
 				await page.waitForSelector('aside[aria-hidden="false"] [aria-label="Close sidebar"]', { visible: true });
 				await page.waitForSelector('[data-testid="question-dock"] button[role="radio"]', { visible: true });
+				// The agents diagram, open by default, leaves the plan no room.
+				await page.click('[data-testid="agents-chip"][aria-pressed="true"]');
 				await page.evaluate(() => document.fonts.ready.then(() => undefined));
 				await waitForOpacity(1);
 				const marginalia = await page.waitForSelector(`${plan}:has(svg[aria-label="Plan diagram"])`, { visible: true });
@@ -274,6 +276,8 @@ test("session scroll during submit (real Chrome)", { timeout: 180_000 }, async t
 				child.diagnostic(`Log widths with the sidebar open: ${JSON.stringify(narrow)}`);
 				assert.deepEqual(narrow.filter(({ scroll, client }) => scroll !== client), [], "narrow log must not overflow horizontally");
 			} finally {
+				// Later cases share this browser profile and want the default layout.
+				await page.evaluate(() => localStorage.removeItem("lh:agents-open")).catch(() => {});
 				await page.close();
 			}
 		});

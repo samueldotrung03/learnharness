@@ -470,8 +470,10 @@ async function main() {
 		await setFont(page, null, null);
 		await page.click("[data-testid=plan-popup-close]");
 
-		// 2b. Dock band marginalia beside a pending question.
+		// 2b. Dock band marginalia beside a pending question. The agents diagram,
+		// open by default, leaves it no room at this width.
 		await openChat(page, origin, PENDING_CHAT);
+		await page.click("[data-testid=agents-chip][aria-pressed=true]");
 		await page.waitForSelector("[data-testid=plan-marginalia] svg[aria-label='Plan diagram']", { visible: true, timeout: 30_000 });
 		for (const [name, stack, size] of [["default", null, null], ["JetBrains Mono", FONTS[1][1], null], ["JetBrains Mono", FONTS[1][1], "16px"]]) {
 			await setFont(page, stack, size);
@@ -479,6 +481,7 @@ async function main() {
 		}
 		await (await page.$("[data-testid=plan-marginalia]")).screenshot({ path: path.join(out, "marginalia-hard-mono-16px.png") });
 		await setFont(page, null, null);
+		await page.click("[data-testid=agents-chip][aria-pressed=false]");
 
 		// 3. The real user path: pick JetBrains Mono in Settings, no reload.
 		await openChat(page, origin, FIXTURE_CHAT);
