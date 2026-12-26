@@ -15,7 +15,7 @@ function openRoot(vault: string): string {
   try {
     if (path.isAbsolute(vault) && fs.statSync(vault).isDirectory()) return fs.realpathSync(vault);
   } catch { /* Reported below. */ }
-  throw new Refusal("missing-vault", "The vault folder could not be found.");
+  throw new Refusal("missing-vault", "The vault folder could not be found. Check that Google Drive is running.");
 }
 
 /** Follows links in the parent folders, then checks that they stay in the vault. */
@@ -69,6 +69,7 @@ function list(root: string, start: string) {
 
 type Request = { id: number; op: string; vault: string; path: string; text: string; at: number; size: number; hash: string };
 const operations: Record<string, (root: string, request: Request) => unknown> = {
+  exists: () => {},
   list: (root, { path: start }) => list(root, start),
   isFile: (root, { path: file }) => { fs.closeSync(openNote(root, file, fs.constants.O_RDONLY)); },
   read(root, { path: file }) {

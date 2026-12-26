@@ -9,7 +9,7 @@ export class VaultError extends Error {
 
 /** Paths are relative to the vault. */
 export interface Vault {
-  /** Checks that the chosen folders and template exist inside the vault. */
+  /** Checks the vault, and that each chosen folder and the template exist inside it. */
   check(settings: Settings): Promise<void>;
   index(settings: Settings): Promise<VaultIndex>;
   read(vault: string, path: string): Promise<{ text: string; hash: string }>;
@@ -75,7 +75,9 @@ export function openVault(workerFile: string, limits = { file: 5_000, search: 60
 
   return {
     async check({ vault, notes, topics, template }) {
+      await ask("exists", { vault, path: "" });
       for (const [name, path, op] of [["notes folder", notes, "list"], ["topics folder", topics, "list"], ["topic template", template, "isFile"]] as const) {
+        if (!path) continue;
         try { await ask(op, { vault, path }, op === "list" ? limits.search : limits.file); }
         catch (error) {
           if (!(error instanceof VaultError) || error.code === "missing-vault") throw error;

@@ -11,6 +11,10 @@ export interface Settings {
 }
 
 /** `path` is relative to the vault, without ".md". */
+export const SETTING_NAMES: Record<keyof Settings, string> = {
+  vault: "Vault folder", notes: "Notes folder", topics: "Topics folder", template: "Topic template", model: "AI model",
+};
+
 export interface Topic { name: string; path: string }
 
 /** `notes` lists every .md file in the vault; `folders` are the ones inside the notes folder. */
