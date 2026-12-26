@@ -304,6 +304,7 @@ export interface ChatSettings {
         id: string;
     };
     thinkingLevel?: ThinkingLevel;
+    planThinkingLevel?: ThinkingLevel;
 }
 ```
 
@@ -313,6 +314,7 @@ export interface ChatSettings {
 - [model.provider](#chatsettings-modelprovider)
 - [model.id](#chatsettings-modelid)
 - [thinkingLevel](#chatsettings-thinkinglevel)
+- [planThinkingLevel](#chatsettings-planthinkinglevel)
 
 ### ChatSettings model
 
@@ -344,6 +346,16 @@ pi thinking level — must be in the chosen model's supported list
 
 ```ts
 thinkingLevel?: ThinkingLevel;
+```
+
+### ChatSettings planThinkingLevel
+
+The session's PLANNING-turn level: stamped at
+birth from the strong slot's planThinkingLevel; an in-chat thinking
+pick removes it (the pick then wins on every turn).
+
+```ts
+planThinkingLevel?: ThinkingLevel;
 ```
 
 ## ChatSummary

@@ -67,7 +67,7 @@ export interface ChatSettings {
 	/** pi thinking level — must be in the chosen model's supported list
 	 *  (getSupportedThinkingLevels; enforced by the settings route). */
 	thinkingLevel?: ThinkingLevel;
-	/** The session's PLANNING-turn level (owner, 2026-11-17): stamped at
+	/** The session's PLANNING-turn level: stamped at
 	 *  birth from the strong slot's planThinkingLevel; an in-chat thinking
 	 *  pick removes it (the pick then wins on every turn). */
 	planThinkingLevel?: ThinkingLevel;

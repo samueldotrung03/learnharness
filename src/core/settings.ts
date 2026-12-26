@@ -207,10 +207,10 @@ export interface ModelSlot {
 	model?: { provider: string; id: string };
 	/** Optional thinking level used with this slot's configured model. */
 	thinkingLevel?: ThinkingLevel;
-	/** STRONG SLOT ONLY (owner, 2026-11-17): the thinking level for
-	 *  PLAN-phase turns (probe concluded → first node question). Absent =
+	/** STRONG SLOT ONLY: the thinking level for
+	 *  PLAN-phase turns (probe concluded → plan first created). Absent =
 	 *  planning rides `thinkingLevel` like every other conversation turn.
-	 *  A chat's own picked level still wins over this (owner ruling). */
+	 *  A chat's own picked level still wins over this. */
 	planThinkingLevel?: ThinkingLevel;
 }
 

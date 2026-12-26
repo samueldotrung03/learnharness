@@ -63,6 +63,7 @@ export interface ModelSlot {
         id: string;
     };
     thinkingLevel?: ThinkingLevel;
+    planThinkingLevel?: ThinkingLevel;
 }
 ```
 
@@ -73,6 +74,7 @@ export interface ModelSlot {
 - [model.provider](#modelslot-modelprovider)
 - [model.id](#modelslot-modelid)
 - [thinkingLevel](#modelslot-thinkinglevel)
+- [planThinkingLevel](#modelslot-planthinkinglevel)
 
 ### ModelSlot cacheRetention
 
@@ -111,6 +113,17 @@ Optional thinking level used with this slot's configured model.
 
 ```ts
 thinkingLevel?: ThinkingLevel;
+```
+
+### ModelSlot planThinkingLevel
+
+STRONG SLOT ONLY: the thinking level for
+PLAN-phase turns (probe concluded → plan first created). Absent =
+planning rides `thinkingLevel` like every other conversation turn.
+A chat's own picked level still wins over this.
+
+```ts
+planThinkingLevel?: ThinkingLevel;
 ```
 
 ## ModelSlotName
