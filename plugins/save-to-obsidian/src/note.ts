@@ -40,17 +40,19 @@ export function linkedTopics(note: string): Set<string> {
 /** The lesson a note was saved from, as its properties say. */
 export function lessonIdOf(note: string): string | null {
   const properties = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(note)?.[1] ?? "";
-  return /^LearnHarness:[ \t]*(["']?)([^"'\r\n]*?)\1[ \t]*\r?$/m.exec(properties)?.[2] ?? null;
+  const value = /^LearnHarness:(.*)$/m.exec(properties)?.[1]?.trim();
+  return value?.replace(/^(["'])(.*)\1$/, "$2") ?? null;
 }
 
 /** Splits text into lines and says which belong to a code block. */
-function* markedLines(text: string): Generator<{ line: string; code: "" | "first" | "rest" }> {
+function* markedLines(text: string): Generator<{ line: string; code: "" | "first" | "rest" | "last" }> {
   let fence = "";
   for (const line of text.split("\n")) {
     const marker = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
     if (fence) {
-      yield { line, code: "rest" };
-      if (marker && marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && isBlank(marker[2]!)) fence = "";
+      const closes = marker && marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && isBlank(marker[2]!);
+      yield { line, code: closes ? "last" : "rest" };
+      if (closes) fence = "";
     } else {
       yield { line, code: marker ? "first" : "" };
       if (marker) fence = marker[1]!;
@@ -58,12 +60,15 @@ function* markedLines(text: string): Generator<{ line: string; code: "" | "first
   }
 }
 
-/** Lines, with each code block kept together. `gap` means a blank line came before. */
+/** Lines, with each closed code block kept together. `gap` means a blank line came before. */
 function noteBlocks(text: string): { text: string; gap: boolean }[] {
   const blocks: { text: string; gap: boolean }[] = [];
+  const lines = [...markedLines(text.replace(/\r\n/g, "\n"))];
+  const fence = lines.findLastIndex(({ code }) => code === "first" || code === "last");
+  const plainFrom = lines[fence]?.code === "first" ? fence : lines.length;
   let gap = false;
-  for (const { line, code } of markedLines(text.replace(/\r\n/g, "\n"))) {
-    if (code === "rest") blocks.at(-1)!.text += `\n${line}`;
+  for (const [index, { line, code }] of lines.entries()) {
+    if (index < plainFrom && (code === "rest" || code === "last")) blocks.at(-1)!.text += `\n${line}`;
     else if (isBlank(line)) gap = true;
     else { blocks.push({ text: line, gap }); gap = false; }
   }

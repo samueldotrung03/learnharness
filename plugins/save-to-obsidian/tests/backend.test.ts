@@ -207,6 +207,7 @@ test("a model can be chosen while the vault is missing", async t => {
 test("refuses a topics folder that would send note names to the AI", async t => {
   const s = await setup(t);
   await assert.rejects(s.call("save-settings", { topics: "Notes" }), /topics folder cannot contain the notes folder/i);
+  await assert.rejects(s.call("save-settings", { topics: "notes" }), /topics folder/i);
   mkdirSync(path.join(s.root, "Topics/Inner"));
   await assert.rejects(s.call("save-settings", { notes: "Topics/Inner" }), /topics folder cannot contain the notes folder/i);
   mkdirSync(path.join(s.root, "Notes/Topics"));

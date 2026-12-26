@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { ChatRecord, PluginBackendContext } from "learnharness-plugin-api";
 import { lessonParts, lessonStatus, taughtIds } from "./lesson.ts";
+import { nameKey } from "./note.ts";
 import { createSaving } from "./saving.ts";
 import { lessonState, openState } from "./state.ts";
 import { modelOptions, suggest } from "./summary.ts";
@@ -76,7 +77,7 @@ export function activate(ctx: PluginBackendContext): () => Promise<void> {
       }
     }
     if (patch.model && !(await models()).some(option => option.value === JSON.stringify({ provider: patch.model!.provider, id: patch.model!.id }))) throw new Error("This AI model is not available.");
-    if (next.notes && next.topics && `${next.notes}/`.startsWith(`${next.topics}/`)) throw new Error("The topics folder cannot contain the notes folder, because topic names are sent to the AI.");
+    if (next.notes && next.topics && nameKey(`${next.notes}/`).startsWith(nameKey(`${next.topics}/`))) throw new Error("The topics folder cannot contain the notes folder, because topic names are sent to the AI.");
     await state.change(value => {
       Object.assign(value.settings, Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== old[key as keyof Settings])));
     });

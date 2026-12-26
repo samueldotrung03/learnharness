@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addedPart, createNote, fileTitle, freeTitle, insertPart, linkedTopics, nameTaken, newNoteLines, topicLink } from "../src/note.ts";
+import { addedPart, createNote, fileTitle, freeTitle, insertPart, lessonIdOf, linkedTopics, nameTaken, newNoteLines, topicLink } from "../src/note.ts";
 
 const base = {
   lessonId: "chat_1", title: "How neurons fire", createdAt: new Date(2026, 11, 25, 21, 40), now: new Date(2026, 11, 26, 9, 0),
@@ -114,4 +114,18 @@ test("keeps paragraph breaks and whole code blocks in new notes", () => {
   assert.equal(newNoteLines("p\n\nq", "new1\n\nnew2\n\np\n\nq"), "new1\n\nnew2");
   assert.equal(newNoteLines("```\nx = 1\n```\nend", "```\nx = 1\n\ny = 2\n```\nend"), "```\nx = 1\n\ny = 2\n```");
   assert.equal(newNoteLines("```\nx = 1\n```", "```\nx = 1\n```\r\nmore"), "more");
+});
+
+test("adds only the new line after a code block that was never closed", () => {
+  assert.equal(newNoteLines("```\nx\n\nold", "```\nx\n\nold\nnew"), "new");
+  assert.equal(newNoteLines("```\nx\nold", "```\nx\nold\n\n"), "");
+});
+
+test("reads the lesson of a note, also from a line made to be slow", () => {
+  assert.equal(lessonIdOf("---\r\ntags:\r\nLearnHarness: 'chat_1' \r\n---\r\n"), "chat_1");
+  assert.equal(lessonIdOf("---\nLearnHarness: chat_1\n---\n"), "chat_1");
+  assert.equal(lessonIdOf("---\ntags:\n---\nLearnHarness: chat_1\n"), null);
+  const start = performance.now();
+  lessonIdOf(`---\nLearnHarness:${" ".repeat(3000)}"x\n---\n`);
+  assert.ok(performance.now() - start < 200);
 });
