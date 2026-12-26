@@ -472,6 +472,18 @@ test("initial setup exposes no advanced controls and preserves all saved retenti
 	assert.equal(writes[0]?.strong?.model?.id, b.id);
 });
 
+for (const change of ["nothing", "the strong model"] as const) test(`saving setup after changing ${change} keeps the saved planning level`, async () => {
+	installFetch();
+	const body = catalog();
+	body.slots.strong!.planThinkingLevel = "high";
+	await warm(body); await render(<><Reader />{setup()}</>); await answer(1, body);
+	if (change === "the strong model") { await click("setup-trigger-strong"); await click("model-option-claude-opus-5-5"); }
+	await click("setup-save");
+	assert.equal(writes[0]?.strong?.planThinkingLevel, "high");
+	assert.equal("planThinkingLevel" in writes[0]!.cheap!, false);
+	assert.equal("planThinkingLevel" in writes[0]!.vision!, false);
+});
+
 test("OpenCode's saved shared credential names both Pi providers without changing addable-provider semantics", () => {
 	const providers = [{ id: "opencode", envVar: "OPENCODE_API_KEY", label: "OpenCode Zen" }, { id: "opencode-go", envVar: "OPENCODE_API_KEY", label: "OpenCode Go" }];
 	assert.equal(providerKeyLabel("OPENCODE_API_KEY", providers), "OpenCode (Zen / Go)");

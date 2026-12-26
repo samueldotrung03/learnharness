@@ -52,6 +52,15 @@ for (const cacheRetention of CACHE_RETENTIONS) test(`slot ${cacheRetention} surv
 	assert.ok(!Object.hasOwn(readSettings()!.models!.cheap!, "cacheRetention"));
 });
 
+test("the strong slot's planning level survives disk and reaches the catalog that setup saves from", async () => {
+	const body = { strong: { model, thinkingLevel: "low", planThinkingLevel: "high" }, cheap: { model } };
+	const response = await PUT(new Request("http://localhost/api/settings/models", { method: "PUT", body: JSON.stringify(body) }), { params: Promise.resolve({ section: "models" }) });
+	assert.equal(response.status, 200, await response.clone().text());
+	assert.equal(readSettings()?.models?.strong?.planThinkingLevel, "high");
+	assert.equal(catalogSlots().strong?.planThinkingLevel, "high");
+	assert.ok(!Object.hasOwn(catalogSlots().cheap!, "planThinkingLevel"));
+});
+
 test("unset remains absent through storage/resolution; Pi default clears rather than serializes a new default", async () => {
 	const before = { version: 1, models: { strong: { model, thinkingLevel: "high" } } };
 	assert.deepEqual(sanitizeUserSettings(before), before);
