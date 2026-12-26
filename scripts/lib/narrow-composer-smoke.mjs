@@ -240,6 +240,8 @@ export async function checkNarrowComposer({ browser, base, data, request, child,
 			return req.url().startsWith(base + "/") || /^(data|blob):/.test(req.url()) ? req.continue() : req.abort();
 		});
 		await page.evaluateOnNewDocument(() => {
+			// The window widths below assume no agents diagram beside the chat.
+			if (location.protocol.startsWith("http")) localStorage.setItem("lh:agents-open", "0");
 			navigator.mediaDevices.getUserMedia = async () => {
 				if (window.denyFixtureMic) throw new DOMException("fixture", "NotAllowedError");
 				// Use the browser's real Web Audio and worklet, not microphone

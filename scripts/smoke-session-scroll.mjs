@@ -144,7 +144,11 @@ async function startTrace(page) {
 }
 
 async function bottom(page) {
-	await page.mouse.move(1100, 100);
+	const x = await page.$eval(columnSelector, column => {
+		const box = column.getBoundingClientRect();
+		return box.left + box.width / 2;
+	});
+	await page.mouse.move(x, 100);
 	await page.mouse.wheel({ deltaY: 50000 });
 	await page.waitForFunction(selector => {
 		const scroll = document.querySelector(selector).parentElement.parentElement;
@@ -307,7 +311,7 @@ test("session scroll during submit (real Chrome)", { timeout: 180_000 }, async t
 				page.on("console", msg => { if (["warning", "error"].includes(msg.type())) browserErrors.push(msg.text()); });
 				try {
 					page.setDefaultTimeout(15_000);
-					await page.setViewport({ width: 1180, height: short ? 920 : 880 });
+					await page.setViewport({ width: 1180, height: short ? 990 : 880 });
 					await page.setRequestInterception(true);
 					page.on("request", req => req.url().startsWith(base + "/") || /^(data|blob):/.test(req.url()) ? req.continue() : req.abort());
 					const load = { timeout: answer ? 15_000 : 45_000 }; // First route compiles cold.
