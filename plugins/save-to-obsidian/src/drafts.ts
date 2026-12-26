@@ -19,7 +19,7 @@ export interface Draft {
 }
 
 export interface Drafts {
-  /** Continues this lesson's draft, or starts one and asks the AI for a summary. */
+  /** Continues this lesson's draft if it can still be saved, or starts one and asks the AI for a summary. */
   start(sessionId: string, shape: Shape, open: OpenSave): Draft;
   discard(sessionId: string): void;
 }
@@ -63,7 +63,8 @@ export function createDrafts(calls: { suggest(sessionId: string, shape: Shape, r
   return {
     start(sessionId, shape, open) {
       const existing = drafts.get(sessionId);
-      if (existing?.draft.mode === open.mode) {
+      // A summary of messages that are gone can no longer be saved.
+      if (existing?.draft.mode === open.mode && existing.draft.covered.every(id => open.parts.includes(id))) {
         if (!open.folders.includes(existing.draft.folder)) existing.draft.folder = open.folder;
         return existing.draft;
       }

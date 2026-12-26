@@ -10,7 +10,6 @@ export interface Settings {
   model: { provider: string; id: string } | null;
 }
 
-/** `path` is relative to the vault, without ".md". */
 export const SETTING_NAMES: Record<keyof Settings, string> = {
   vault: "Vault folder", notes: "Notes folder", topics: "Topics folder", template: "Topic template", model: "AI model",
 };
@@ -18,6 +17,7 @@ export const SETTING_NAMES: Record<keyof Settings, string> = {
 /** What the settings page shows. `value` in `models` is JSON of `Settings["model"]`. */
 export interface SettingsView { settings: Settings; missing: (keyof Settings)[]; models: { value: string; label: string }[] }
 
+/** `path` is relative to the vault, without ".md". */
 export interface Topic { name: string; path: string }
 
 /** `notes` lists every .md file in the vault; `folders` are the ones inside the notes folder. */
@@ -40,6 +40,7 @@ export interface Suggestion {
   covered: string[];
 }
 
+/** `parts` are the ids of the messages a new summary would cover. */
 export interface OpenSave {
   mode: "create" | "append";
   title: string;
@@ -48,6 +49,7 @@ export interface OpenSave {
   topics: Topic[];
   hasNotes: boolean;
   nothingNew: boolean;
+  parts: string[];
   warning: "" | "old-note-may-exist" | "last-save-interrupted";
 }
 

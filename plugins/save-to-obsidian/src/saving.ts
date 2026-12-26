@@ -207,12 +207,13 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
       const chat = lessonOf(sessionId);
       const { state: { settings, lastFolder }, record, warning } = await locate(sessionId);
       const index = await vault.index(settings), notes = await lessonNotes(sessionId);
-      const common = { folders: index.folders, topics: index.topics, warning };
+      const parts = lessonParts(chat, shape, record?.covered ?? []).flatMap(part => part.ids);
+      const common = { folders: index.folders, topics: index.topics, parts, warning };
       if (!record) {
         return { ...common, mode: "create", title: freeTitle(fileTitle(chat.title), index.notes), folder: index.folders.includes(lastFolder) ? lastFolder : "", hasNotes: !isBlank(notes), nothingNew: false };
       }
       const { dir, name } = path.posix.parse(record.path), hasNotes = !isBlank(newNoteLines(record.notes, notes));
-      return { ...common, mode: "append", title: name, folder: dir, hasNotes, nothingNew: !hasNotes && !lessonParts(chat, shape, record.covered).length };
+      return { ...common, mode: "append", title: name, folder: dir, hasNotes, nothingNew: !hasNotes && !parts.length };
     }),
 
     base: async sessionId => replacing.has(sessionId) ? null : (await state.read()).lessons[sessionId]?.record ?? null,
@@ -230,6 +231,7 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
       const taught = !record || request.covered.some(id => !record.covered.includes(id));
       // A repeated click, or a retry of a save that did finish, has nothing left to write.
       const done = record && !taught && isBlank(newNoteLines(record.notes, notes));
+      if (record && !done && request.mode === "create") throw new Error("This lesson already has a note. Check the summary of the new parts, then save again.");
       if (taught && isBlank(request.summary)) throw new Error("The summary is empty.");
       const template = added.length ? (await vault.read(settings.vault, settings.template)).text : "";
       const all = topics.map(({ topic }) => topic);

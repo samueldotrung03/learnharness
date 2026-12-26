@@ -37,15 +37,18 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
       const heading = element("h2", "title", "Save to Obsidian");
       heading.tabIndex = -1;
       root.replaceChildren(heading);
-      holdFocus();
+      holdFocus(true);
       return page.signal;
     }
-    /** Tab only works while the focus is in the window, so it never stays on something that was removed or disabled. */
-    function holdFocus() {
+    /** Says whether the focus is on nothing useful: the page, the dialog itself, or something removed, hidden or disabled. */
+    function focusIsLost() {
+      const focused = document.activeElement;
+      return !focused || focused.contains(root) || focused.matches(":disabled") || !focused.getClientRects().length;
+    }
+    /** Tab only works while the focus is in the window. An open menu lies outside it and keeps its focus. */
+    function holdFocus(newPage = false) {
       requestAnimationFrame(() => {
-        const focused = document.activeElement;
-        if (!root.isConnected || focused && root.contains(focused) && !focused.matches(":disabled") && focused.getClientRects().length) return;
-        root.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+        if (root.isConnected && (focusIsLost() || newPage && !root.contains(document.activeElement))) root.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
       });
     }
     function buttonsRow() {
@@ -135,7 +138,7 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
         noTopics.hidden = draft.topics.length > 0 || draft.stage !== "ready";
       }
       function pickTopic(anchor: HTMLElement) {
-        const popover = ui.openPopover(anchor, { title: "Add a topic", align: "left", onClose() { requestAnimationFrame(focusAdd); }, content(box, popoverSignal) {
+        const popover = ui.openPopover(anchor, { title: "Add a topic", align: "left", onClose() { requestAnimationFrame(() => { if (focusIsLost()) focusAdd(); }); }, content(box, popoverSignal) {
           const root = element("div", "picker"), search = element("div"), list = element("div", "choices");
           root.append(search, list);
           box.append(root);
@@ -185,6 +188,8 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
       failure.append(failureText); summaryField.append(failure);
       failureText.setAttribute("role", "alert");
       ui.mountButton(failure, { label: "Try again", variant: "outline", size: "sm", onClick: () => draft.retry() }, options);
+      const older = element("p", "hint", "This lesson has newer parts that are not in this summary.");
+      summaryField.append(older);
       if (open.hasNotes) summaryField.append(element("p", "hint", open.mode === "append" ? "Your new lesson notes will be added below it." : "Your lesson notes will be added below it."));
 
       const banner = element("p", "warning");
@@ -200,6 +205,7 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
         const reason = saving ? "Saving…" : blockedReason(draft);
         summary.update({ value: draft.summary, disabled: draft.stage !== "ready" || saving, placeholder: asking ? "Writing a summary…" : nothing ? "Nothing new was taught, so only your notes are added." : "" });
         failure.hidden = !failed;
+        older.hidden = draft.stage !== "ready" || open.parts.every(id => draft.covered.includes(id));
         failureText.textContent = failed ? `The summary could not be written. ${draft.error}` : "";
         status.textContent = problem || (failed ? "" : reason);
         status.classList.toggle("lh-obsidian-problem", !!problem);
@@ -234,7 +240,8 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
           }
           saving = false;
           if (now) warning = now.warning;
-          problem = warning ? "" : messageOf(error);
+          // A new warning replaces the message, because it asks for the same yes.
+          problem = warning && !request.confirmed ? "" : messageOf(error);
           refresh();
         }
       }

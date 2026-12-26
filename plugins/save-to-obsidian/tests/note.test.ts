@@ -108,3 +108,10 @@ test("does not take code written on one line for an open code block", () => {
   const note = "```x```\n\n# References\nbook\n";
   assert.equal(note.slice(insertPart(note, "## Added\n").at), "# References\nbook\n");
 });
+
+test("keeps paragraph breaks and whole code blocks in new notes", () => {
+  assert.equal(newNoteLines("a\n", "a\nb\n\nc\n"), "b\n\nc");
+  assert.equal(newNoteLines("p\n\nq", "new1\n\nnew2\n\np\n\nq"), "new1\n\nnew2");
+  assert.equal(newNoteLines("```\nx = 1\n```\nend", "```\nx = 1\n\ny = 2\n```\nend"), "```\nx = 1\n\ny = 2\n```");
+  assert.equal(newNoteLines("```\nx = 1\n```", "```\nx = 1\n```\r\nmore"), "more");
+});

@@ -4,7 +4,7 @@ import { blockedReason, shortDate, STATUS_LABELS, topicChoices } from "../src/ch
 import { createDrafts, type Draft } from "../src/drafts.ts";
 import type { OpenSave, Suggestion } from "../src/types.ts";
 
-const open: OpenSave = { mode: "create", title: "Neurons", folder: "", folders: ["Notes"], topics: [], hasNotes: false, nothingNew: false, warning: "" };
+const open: OpenSave = { mode: "create", title: "Neurons", folder: "", folders: ["Notes"], topics: [], hasNotes: false, nothingNew: false, parts: ["a"], warning: "" };
 const suggestion: Suggestion = { summary: "- Learned.", topics: [{ name: "Biology", isNew: false }], covered: ["a"] };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -104,4 +104,14 @@ test("Save waits until everything needed is there", () => {
   assert.equal(blockedReason({ ...ready, folder: "" } as Draft), "Choose a folder.");
   assert.equal(blockedReason({ ...ready, summary: "" } as Draft), "The summary is empty.");
   assert.equal(blockedReason({ ...ready, mode: "append", folder: "", summary: "", covered: [] } as Draft), "", "only new lesson notes");
+});
+
+test("starts over when part of the summarized lesson is gone, and keeps a draft that only lacks new parts", async () => {
+  const s = setup();
+  const first = s.start({ ...open, parts: ["a"] });
+  s.asked[0]!.answer.resolve(suggestion);
+  await tick();
+  assert.equal(s.start({ ...open, parts: ["a", "b"] }), first);
+  assert.notEqual(s.start({ ...open, parts: ["b"] }), first);
+  assert.equal(s.asked.length, 2);
 });

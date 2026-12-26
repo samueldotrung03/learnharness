@@ -71,7 +71,7 @@ test("saving again adds only the new part to an edited note", async t => {
   s.put(NOTE, edited);
   s.teach("more", "Myelin speeds signals.");
   s.lessonNotes("mine\nfast!\n");
-  assert.equal((await s.saving.save(s.request({ topics: ["Biology", "Graphs"], summary: "- Myelin speeds signals." }))).path, NOTE);
+  assert.equal((await s.saving.save(s.request({ mode: "append", topics: ["Biology", "Graphs"], summary: "- Myelin speeds signals." }))).path, NOTE);
   const part = "## Added 2026-12-27\nTag: [[Graphs]]\n\n- Myelin speeds signals.\n\n### My notes\nfast!\n\n";
   assert.equal(count(s.text(NOTE), part), 1);
   assert.equal(s.text(NOTE).replace(part, ""), edited);
@@ -90,7 +90,7 @@ test("new lesson notes can be saved without new teaching", async t => {
   s.lessonNotes("late thought\n");
   const open = await s.saving.open(s.chat.id, "teaching");
   assert.deepEqual([open.nothingNew, open.hasNotes], [false, true]);
-  await s.saving.save(s.request({ summary: "", topics: [] }));
+  await s.saving.save(s.request({ mode: "append", summary: "", topics: [] }));
   assert.match(s.text(NOTE), /## Added 2026-12-26\n\n### My notes\nlate thought\n\n# References/);
 });
 
@@ -102,7 +102,7 @@ test("a moved and renamed note gets the new part", async t => {
   s.teach("more", "Myelin.");
   const open = await s.saving.open(s.chat.id, "teaching");
   assert.deepEqual([open.mode, open.title, open.folder], ["append", "Spikes", "Notes/Books"]);
-  assert.equal((await s.saving.save(s.request({ summary: "- Myelin." }))).path, "Notes/Books/Spikes.md");
+  assert.equal((await s.saving.save(s.request({ mode: "append", summary: "- Myelin." }))).path, "Notes/Books/Spikes.md");
   assert.deepEqual(files(s.root), before);
   assert.match(s.text("Notes/Books/Spikes.md"), /- Myelin\./);
 });
@@ -164,8 +164,8 @@ test("starts over when nothing was written", async t => {
   assert.deepEqual([first.mode, first.warning, await s.pending()], ["create", "", null]);
   await s.saving.save(s.request());
   s.teach("more", "Myelin.");
-  await s.interrupt({ summary: "- Myelin." });
-  await s.saving.save(s.request({ summary: "- Myelin." }));
+  await s.interrupt({ mode: "append", summary: "- Myelin." });
+  await s.saving.save(s.request({ mode: "append", summary: "- Myelin." }));
   assert.equal(count(s.text(NOTE), "- Myelin."), 1);
 });
 
@@ -178,13 +178,13 @@ test("finishes a save that was cut partway", async t => {
 
   s.teach("more", "Myelin.");
   const old = readFileSync(s.file(NOTE));
-  const next = await s.interrupt({ summary: "- Myelin é🚀." });
+  const next = await s.interrupt({ mode: "append", summary: "- Myelin é🚀." });
   const tail = Buffer.from(next.tail);
   // Once inside the old text's length and once past it.
   for (const cut of [5, old.length - next.at + 4]) {
     writeFileSync(s.file(NOTE), Buffer.concat([old.subarray(0, next.at), tail.subarray(0, cut), old.subarray(next.at + cut)]));
     await s.state.change(value => { value.lessons[s.chat.id]!.pending = next; });
-    await s.saving.save(s.request({ summary: "- Myelin é🚀." }));
+    await s.saving.save(s.request({ mode: "append", summary: "- Myelin é🚀." }));
     assert.deepEqual(readFileSync(s.file(NOTE)), Buffer.concat([old.subarray(0, next.at), tail]), `cut at ${cut}`);
   }
 });
@@ -193,13 +193,13 @@ test("asks the learner to look when an interrupted save is unclear", async t => 
   const s = await setup(t);
   await s.saving.save(s.request());
   s.teach("more", "Myelin.");
-  await s.interrupt({ summary: "- Myelin." });
+  await s.interrupt({ mode: "append", summary: "- Myelin." });
   s.put(NOTE, `${s.text(NOTE)}\nchanged by hand`);
   const before = s.text(NOTE);
   assert.equal((await s.saving.open(s.chat.id, "teaching")).warning, "last-save-interrupted");
-  await assert.rejects(s.saving.save(s.request({ summary: "- Myelin." })), /interrupted/);
+  await assert.rejects(s.saving.save(s.request({ mode: "append", summary: "- Myelin." })), /interrupted/);
   assert.equal(s.text(NOTE), before);
-  await s.saving.save(s.request({ summary: "- Myelin.", confirmed: true }));
+  await s.saving.save(s.request({ mode: "append", summary: "- Myelin.", confirmed: true }));
   assert.equal(count(s.text(NOTE), "- Myelin."), 1);
   assert.equal((await s.saving.open(s.chat.id, "teaching")).warning, "");
 });
@@ -222,11 +222,11 @@ test("uses the newest text when the note changes during a save", async t => {
     if (edits++ === 0) s.put(NOTE, s.text(NOTE).replace("# How", "EDIT\n# How"));
     return s.vault.insert(...input);
   } });
-  await busy.save(s.request({ summary: "- Myelin." }));
+  await busy.save(s.request({ mode: "append", summary: "- Myelin." }));
   assert.match(s.text(NOTE), /EDIT\n# How[\s\S]*- Myelin\./);
   const always = s.build({ ...s.vault, insert: async () => { edits++; throw new VaultError("changed", "changed"); } });
   s.teach("again", "Axons."); edits = 0;
-  await assert.rejects(always.save(s.request({ summary: "- Axons." })), /changed/);
+  await assert.rejects(always.save(s.request({ mode: "append", summary: "- Axons." })), /changed/);
   assert.deepEqual([edits, await s.pending()], [3, null]);
 });
 
@@ -363,4 +363,13 @@ test("does not write a part alone when the note was deleted while the window was
   rmSync(s.file(NOTE));
   await assert.rejects(s.saving.save(s.request({ mode: "append", summary: "- Myelin." })), /could no longer be found/);
   assert.equal(existsSync(s.file(NOTE)), false);
+});
+
+test("does not write the whole lesson again when the old note turns up while the window is open", async t => {
+  const s = await setup(t);
+  await s.saving.save(s.request());
+  s.teach("more", "Myelin.");
+  const before = s.text(NOTE);
+  await assert.rejects(s.saving.save(s.request({ mode: "create", confirmed: true })), /already has a note/);
+  assert.equal(s.text(NOTE), before);
 });

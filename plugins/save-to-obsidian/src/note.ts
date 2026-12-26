@@ -43,14 +43,46 @@ export function lessonIdOf(note: string): string | null {
   return /^LearnHarness:[ \t]*(["']?)([^"'\r\n]*?)\1[ \t]*\r?$/m.exec(properties)?.[2] ?? null;
 }
 
+/** Splits text into lines and says which belong to a code block. */
+function* markedLines(text: string): Generator<{ line: string; code: "" | "first" | "rest" }> {
+  let fence = "";
+  for (const line of text.split("\n")) {
+    const marker = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
+    if (fence) {
+      yield { line, code: "rest" };
+      if (marker && marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && isBlank(marker[2]!)) fence = "";
+    } else {
+      yield { line, code: marker ? "first" : "" };
+      if (marker) fence = marker[1]!;
+    }
+  }
+}
+
+/** Lines, with each code block kept together. `gap` means a blank line came before. */
+function noteBlocks(text: string): { text: string; gap: boolean }[] {
+  const blocks: { text: string; gap: boolean }[] = [];
+  let gap = false;
+  for (const { line, code } of markedLines(text.replace(/\r\n/g, "\n"))) {
+    if (code === "rest") blocks.at(-1)!.text += `\n${line}`;
+    else if (isBlank(line)) gap = true;
+    else { blocks.push({ text: line, gap }); gap = false; }
+  }
+  return blocks;
+}
+
+/** What was written since the last save. A changed code block is new as a whole. */
 export function newNoteLines(before: string, now: string): string {
   const old = new Map<string, number>();
-  for (const line of before.split(/\r?\n/)) old.set(line, (old.get(line) ?? 0) + 1);
-  return trimLines(now.split(/\r?\n/).filter(line => {
-    const left = old.get(line) ?? 0;
-    if (left) old.set(line, left - 1);
-    return !left;
-  }).join("\n"));
+  for (const { text } of noteBlocks(before)) old.set(text, (old.get(text) ?? 0) + 1);
+  let added = "", gap = false;
+  for (const block of noteBlocks(now)) {
+    gap ||= block.gap;
+    const left = old.get(block.text) ?? 0;
+    if (left) { old.set(block.text, left - 1); continue; }
+    added += `${added ? gap ? "\n\n" : "\n" : ""}${block.text}`;
+    gap = false;
+  }
+  return trimLines(added);
 }
 
 export function createNote(o: { lessonId: string; title: string; createdAt: Date; now: Date; links: string[]; summary: string; notes: string }): string {
@@ -83,13 +115,9 @@ export function addedPart(o: { now: Date; links: string[]; summary: string; note
 
 /** Character index of the last `# References` heading outside code fences. */
 export function referencesAt(note: string): number | null {
-  let fence = "", found: number | null = null, offset = 0;
-  for (const line of note.split("\n")) {
-    const marker = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
-    if (fence) {
-      if (marker && marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && isBlank(marker[2]!)) fence = "";
-    } else if (marker) fence = marker[1]!;
-    else if (/^# +References\s*$/i.test(line)) found = offset;
+  let found: number | null = null, offset = 0;
+  for (const { line, code } of markedLines(note)) {
+    if (!code && /^# +References\s*$/i.test(line)) found = offset;
     offset += line.length + 1;
   }
   return found;

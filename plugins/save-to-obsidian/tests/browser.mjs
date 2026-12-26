@@ -247,6 +247,14 @@ try {
   await summaryIs("passes a threshold");
   assert.equal(await page.$eval(title, node => node.value), "My descent");
   assert.equal(aiCalls, before, "the AI is not asked again");
+  assert.ok(!(await page.$eval(windowSelector, node => node.innerText)).includes("newer parts"));
+  await page.keyboard.press("Escape");
+  await closed();
+  writeChat("chat_two", "Gradient descent", [...lesson, assistant("more", said("Myelin again."))], "2026-12-03T00:00:00.000Z");
+  await press("Save to Obsidian");
+  await hasText("This lesson has newer parts that are not in this summary.");
+  await picture("newer-parts");
+  writeChat("chat_two", "Gradient descent", lesson, "2026-12-03T00:00:00.000Z");
   await press("Cancel", windowSelector);
   await closed();
 
@@ -320,6 +328,33 @@ try {
   await page.waitForSelector('[data-testid="composer"]', { visible: true });
   await delay(1000);
   assert.equal(await page.evaluate(() => [...document.querySelectorAll("button")].some(node => node.textContent.trim() === "Save to Obsidian")), false);
+
+  step("says why a confirmed save failed, and leaves the focus where it is");
+  const notePath = path.join(vault, "Study/Class/How neurons fire.md");
+  fs.writeFileSync(notePath, read("Study/Class/How neurons fire.md").replace(/^LearnHarness:.*\n/m, ""));
+  writeChat("chat_one", "How neurons fire", [...lesson, assistant("more", said("Myelin insulates the axon.")), assistant("again", said("Axons carry the spike."))], "2026-12-06T00:00:00.000Z");
+  await goto("chat_one");
+  mode = "hold";
+  await press("New parts to save");
+  await hasText("An earlier note for this lesson may still exist. Save a new one anyway?");
+  await press("+ Add", windowSelector);
+  const searching = () => document.activeElement?.getAttribute("aria-label") === "Search topics";
+  await page.waitForFunction(searching);
+  await page.keyboard.type("Bi");
+  mode = "good"; release();
+  await summaryIs("Myelin speeds up signals");
+  await delay(200);
+  assert.ok(await page.evaluate(searching), "an answer from the AI does not interrupt typing");
+  await page.click(`${windowSelector} textarea`, { offset: { x: 20, y: 150 } });
+  await delay(200);
+  assert.equal(await focusName(), "Summary", "one click is enough to leave the topic list");
+  await page.click(title, { count: 3 }); await page.keyboard.type("How neurons fire");
+  await press("Save anyway", windowSelector);
+  await hasText("Another note is already called");
+  await picture("save-refused");
+  await button("Save anyway", windowSelector);
+  await press("Cancel", windowSelector);
+  await closed();
 
   step("explains a missing vault");
   fs.renameSync(vault, `${vault}-gone`);
