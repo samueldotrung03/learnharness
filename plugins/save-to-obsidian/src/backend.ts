@@ -55,13 +55,14 @@ export function activate(ctx: PluginBackendContext): () => Promise<void> {
   handle("get-settings", null, settingsView);
 
   handle<Partial<Settings>>("save-settings", { vault: text, notes: text, topics: text, template: text, model: value => value === null || model(value) }, async patch => {
-    const next = { ...(await state.read()).settings, ...patch };
+    const old = (await state.read()).settings, next = { ...old, ...patch };
     if (patch.vault) {
       next.vault = path.resolve("/", patch.vault.trim());
       if (!path.isAbsolute(patch.vault.trim())) throw new Error("The vault folder must be a full path, starting with /.");
       await vault.check(only(next));
     }
-    for (const key of PATHS) {
+    // Without a new vault, only the changed folders need checking.
+    for (const key of PATHS.filter(name => patch.vault || Object.hasOwn(patch, name))) {
       if (!next[key].trim()) { next[key] = ""; continue; }
       const given = next[key].trim(), relative = path.isAbsolute(given) ? path.relative(next.vault, given) : given;
       next[key] = path.normalize(relative).replace(/[\\/]+$/, "");
@@ -75,7 +76,10 @@ export function activate(ctx: PluginBackendContext): () => Promise<void> {
       }
     }
     if (patch.model && !(await models()).some(option => option.value === JSON.stringify({ provider: patch.model!.provider, id: patch.model!.id }))) throw new Error("This AI model is not available.");
-    await state.change(value => { value.settings = next; });
+    if (next.notes && next.topics && `${next.notes}/`.startsWith(`${next.topics}/`)) throw new Error("The topics folder cannot contain the notes folder, because topic names are sent to the AI.");
+    await state.change(value => {
+      Object.assign(value.settings, Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== old[key as keyof Settings])));
+    });
     changed();
     return settingsView();
   }, true);
@@ -103,7 +107,7 @@ export function activate(ctx: PluginBackendContext): () => Promise<void> {
     return ctx.learning.listSessions().filter(session => session.phase === "teach").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).flatMap(session => {
       const ids = taughtIn(session.id, session.updatedAt), saved = lessons[session.id], record = saved?.record;
       if (!ids.length || saved?.skipped === ids.at(-1) || record && ids.every(taughtId => record.covered.includes(taughtId))) return [];
-      return [{ sessionId: session.id, title: session.title, status: record ? "new" : "unsaved", savedAt: record?.savedAt ?? null }];
+      return [{ sessionId: session.id, title: session.title, status: record ? "new" : "unsaved", savedAt: record?.savedAt ?? null, busy: session.busy }];
     });
   });
 
@@ -132,7 +136,7 @@ export function activate(ctx: PluginBackendContext): () => Promise<void> {
   });
   handle<{ requestId: string }>("cancel-suggest", { requestId: id }, ({ requestId }) => { asking.get(requestId)?.abort(); });
 
-  handle<SaveRequest>("save", { sessionId: id, shape, title: text, folder: text, topics: texts, summary: text, covered: texts, confirmed: value => typeof value === "boolean" }, async request => {
+  handle<SaveRequest>("save", { sessionId: id, shape, mode: value => value === "create" || value === "append", title: text, folder: text, topics: texts, summary: text, covered: texts, confirmed: value => typeof value === "boolean" }, async request => {
     await readySettings();
     const job = saving.save(request);
     running.add(job);

@@ -6,7 +6,7 @@ import { SETTING_NAMES, type OpenSave, type SaveRequest, type SettingsView, type
 
 const WARNINGS: Record<OpenSave["warning"], string> = {
   "": "",
-  "old-note-may-exist": "Some notes could not be read, so an earlier note for this lesson may still exist. Save a new one anyway?",
+  "old-note-may-exist": "An earlier note for this lesson may still exist. Save a new one anyway?",
   "last-save-interrupted": "The last save may have been interrupted. Check the note in Obsidian before saving again.",
 };
 
@@ -34,8 +34,19 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
     function show(): AbortSignal {
       page.abort();
       page = new AbortController();
-      root.replaceChildren(element("h2", "title", "Save to Obsidian"));
+      const heading = element("h2", "title", "Save to Obsidian");
+      heading.tabIndex = -1;
+      root.replaceChildren(heading);
+      holdFocus();
       return page.signal;
+    }
+    /** Tab only works while the focus is in the window, so it never stays on something that was removed or disabled. */
+    function holdFocus() {
+      requestAnimationFrame(() => {
+        const focused = document.activeElement;
+        if (!root.isConnected || focused && root.contains(focused) && !focused.matches(":disabled") && focused.getClientRects().length) return;
+        root.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+      });
     }
     function buttonsRow() {
       const row = element("div", "buttons");
@@ -71,9 +82,9 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
       }
     }
 
-    function showForm(open: OpenSave, draft: Draft) {
+    function showForm(open: OpenSave, draft: Draft, problem = "") {
       const life = show(), options = { signal: life };
-      let saving = false, problem = "";
+      let saving = false, warning = open.warning;
       const field = (name: string) => {
         const row = element("div", "field"), body = element("div", "field-body");
         row.append(element("div", "label", name), body);
@@ -95,30 +106,36 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
 
       const topics = field("Topics"), chips = element("div", "chips"), noTopics = element("p", "hint", "This note will not appear on any topic page.");
       topics.append(chips, noTopics);
+      // The button stays in place, because the topic list hangs from it.
+      const add = element("span", "add");
+      chips.append(add);
+      ui.mountButton(add, { label: "+ Add", variant: "ghost", size: "sm", onClick: () => pickTopic(add) }, options);
       let chipLife = new AbortController();
-      function drawTopics(focusAdd = false) {
+      const focusAdd = () => add.querySelector("button")?.focus();
+      function drawTopics() {
         chipLife.abort();
         chipLife = new AbortController();
         const chipSignal = AbortSignal.any([life, chipLife.signal]);
-        chips.replaceChildren();
+        for (const chip of chips.querySelectorAll(".lh-obsidian-chip")) chip.remove();
         for (const topic of draft.topics) {
           const chip = element("span", "chip"), remove = element("button", "chip-remove", "×");
           chip.append(element("span", "", topic.name));
           if (topic.isNew) chip.append(element("span", "chip-new", "new"));
           remove.type = "button";
           remove.setAttribute("aria-label", `Remove ${topic.name}`);
-          remove.addEventListener("click", () => { draft.topics = draft.topics.filter(other => other !== topic); drawTopics(true); }, { signal: chipSignal });
+          remove.addEventListener("click", () => {
+            // Moved first: the host takes the focus when a focused button is removed.
+            focusAdd();
+            draft.topics = draft.topics.filter(other => other !== topic);
+            drawTopics();
+          }, { signal: chipSignal });
           chip.append(remove);
-          chips.append(chip);
+          add.before(chip);
         }
-        const add = element("span", "add");
-        chips.append(add);
-        ui.mountButton(add, { label: "+ Add", variant: "ghost", size: "sm", onClick: () => pickTopic(add) }, { signal: chipSignal });
         noTopics.hidden = draft.topics.length > 0 || draft.stage !== "ready";
-        if (focusAdd) requestAnimationFrame(() => add.querySelector("button")?.focus());
       }
       function pickTopic(anchor: HTMLElement) {
-        const popover = ui.openPopover(anchor, { title: "Add a topic", align: "left", content(box, popoverSignal) {
+        const popover = ui.openPopover(anchor, { title: "Add a topic", align: "left", onClose() { requestAnimationFrame(focusAdd); }, content(box, popoverSignal) {
           const root = element("div", "picker"), search = element("div"), list = element("div", "choices");
           root.append(search, list);
           box.append(root);
@@ -129,7 +146,8 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
             if (!topic) return;
             draft.topics = [...draft.topics, topic];
             popover.dispose();
-            drawTopics(true);
+            drawTopics();
+            requestAnimationFrame(focusAdd);
           };
           function draw() {
             choices = topicChoices(query, open.topics, draft.topics.map(topic => topic.name));
@@ -169,14 +187,13 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
       ui.mountButton(failure, { label: "Try again", variant: "outline", size: "sm", onClick: () => draft.retry() }, options);
       if (open.hasNotes) summaryField.append(element("p", "hint", open.mode === "append" ? "Your new lesson notes will be added below it." : "Your lesson notes will be added below it."));
 
-      const warning = element("p", "warning", WARNINGS[open.warning]);
-      warning.hidden = !open.warning;
+      const banner = element("p", "warning");
       const status = element("p", "status");
       status.setAttribute("role", "status");
-      root.append(warning, status);
+      root.append(banner, status);
       const row = buttonsRow();
       const cancelButton = ui.mountButton(row, { ...cancel, variant: "outline" }, options);
-      const saveButton = ui.mountButton(row, { label: open.warning ? "Save anyway" : "Save", onClick: save }, options);
+      const saveButton = ui.mountButton(row, { label: "Save", onClick: save }, options);
 
       function refresh() {
         const asking = draft.stage === "asking", failed = draft.stage === "failed", nothing = draft.stage === "ready" && !draft.covered.length;
@@ -186,16 +203,19 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
         failureText.textContent = failed ? `The summary could not be written. ${draft.error}` : "";
         status.textContent = problem || (failed ? "" : reason);
         status.classList.toggle("lh-obsidian-problem", !!problem);
-        // The summary box already shows this text, so only screen readers need it here.
-        status.classList.toggle("lh-obsidian-spoken", asking && !problem && !saving);
+        // The box or menu above already shows these, so only screen readers need them here.
+        status.classList.toggle("lh-obsidian-spoken", !problem && !saving && (asking || reason === "Choose a folder."));
         cancelButton.update({ disabled: saving });
-        saveButton.update({ disabled: !!reason });
+        saveButton.update({ label: warning ? "Save anyway" : "Save", disabled: !!reason });
+        banner.hidden = !warning;
+        banner.textContent = WARNINGS[warning];
+        holdFocus();
       }
       async function save() {
         if (saving || blockedReason(draft)) return;
         saving = true; problem = "";
         refresh();
-        const request: SaveRequest = { sessionId, shape, title: draft.title, folder: draft.folder, topics: draft.topics.map(topic => topic.name), summary: draft.summary, covered: draft.covered, confirmed: !!open.warning };
+        const request: SaveRequest = { sessionId, shape, mode: open.mode, title: draft.title, folder: draft.folder, topics: draft.topics.map(topic => topic.name), summary: draft.summary, covered: draft.covered, confirmed: !!warning };
         try {
           const { failedTopics } = await ctx.call<{ path: string; failedTopics: string[] }>("save", request);
           drafts.discard(sessionId);
@@ -203,8 +223,19 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
           if (failedTopics.length) showMessage(`Saved. These topic pages could not be created: ${failedTopics.join(", ")}.`, [close]);
           else dialog.dispose();
         } catch (error) {
-          saving = false; problem = messageOf(error);
-          if (!life.aborted) refresh();
+          // The save may have finished after all, or need a yes first, so the vault is asked again.
+          const now = await ctx.call<OpenSave>("open", { sessionId, shape }).catch(() => null);
+          if (life.aborted) return;
+          if (now && (now.nothingNew || now.mode !== open.mode)) {
+            drafts.discard(sessionId);
+            if (now.nothingNew) showMessage("The lesson was saved.", [close]);
+            else showForm(now, drafts.start(sessionId, shape, now), messageOf(error));
+            return;
+          }
+          saving = false;
+          if (now) warning = now.warning;
+          problem = warning ? "" : messageOf(error);
+          refresh();
         }
       }
       const stop = draft.observe(() => { drawTopics(); refresh(); });
@@ -212,6 +243,7 @@ export function openSaveWindow(ctx: PluginFrontendContext, drafts: Drafts, { ses
       drawTopics();
       refresh();
       requestAnimationFrame(() => root.querySelector<HTMLElement>("input, textarea:not(:disabled)")?.focus());
+      holdFocus();
     }
 
     void load();

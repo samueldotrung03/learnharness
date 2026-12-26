@@ -47,7 +47,7 @@ async function setup(t: TestContext, configured = true) {
     teach(id: string, text: string) { const old = chats.get(lesson.id)!; add({ ...old, updatedAt: `2026-12-26T0${chats.size}:00:00.${old.messages.length}Z`, messages: [...old.messages, assistant(id, said(text))] }); },
     save: async (sessionId = lesson.id, shape = "teaching", title = "Note") => {
       const { covered } = await call<Suggestion>("suggest", { sessionId, shape, requestId: "r" });
-      return call<{ path: string }>("save", { sessionId, shape, title, folder: "Notes/Class", topics: [], summary: "- Learned.", covered, confirmed: false });
+      return call<{ path: string }>("save", { sessionId, shape, mode: "create", title, folder: "Notes/Class", topics: [], summary: "- Learned.", covered, confirmed: false });
     },
   };
 }
@@ -171,7 +171,7 @@ test("refuses malformed input", async t => {
   for (const [name, input] of [
     ["status", { sessionId: "../x", shape: "teaching" }], ["status", { sessionId: lesson.id, shape: "other" }], ["status", { sessionId: lesson.id, shape: "teaching", extra: 1 }],
     ["open", null], ["skip", {}], ["suggest", { sessionId: lesson.id, shape: "teaching" }],
-    ["save", { sessionId: lesson.id, shape: "teaching", title: "x", folder: "Notes", topics: [1], summary: "x", covered: [], confirmed: false }],
+    ["save", { sessionId: lesson.id, shape: "teaching", mode: "create", title: "x", folder: "Notes", topics: [1], summary: "x", covered: [], confirmed: false }],
   ] as const) await assert.rejects(s.call(name, input), /input/i, name);
 });
 
@@ -188,4 +188,33 @@ test("a missing vault is explained", async t => {
   const s = await setup(t);
   renameSync(s.root, `${s.root}-gone`);
   await assert.rejects(s.call("open", { sessionId: lesson.id, shape: "teaching" }), { message: "The vault folder could not be found. Check that Google Drive is running." });
+});
+
+test("two settings changed at once are both kept", async t => {
+  const s = await setup(t);
+  await Promise.all([s.call("save-settings", { notes: "Notes/Class" }), s.call("save-settings", { model: null })]);
+  const { settings } = await s.call<{ settings: Settings }>("get-settings");
+  assert.deepEqual([settings.notes, settings.model], ["Notes/Class", null]);
+});
+
+test("a model can be chosen while the vault is missing", async t => {
+  const s = await setup(t);
+  renameSync(s.root, `${s.root}-gone`);
+  await s.call("save-settings", { model: null });
+  await s.call("save-settings", { model });
+});
+
+test("refuses a topics folder that would send note names to the AI", async t => {
+  const s = await setup(t);
+  await assert.rejects(s.call("save-settings", { topics: "Notes" }), /topics folder cannot contain the notes folder/i);
+  mkdirSync(path.join(s.root, "Topics/Inner"));
+  await assert.rejects(s.call("save-settings", { notes: "Topics/Inner" }), /topics folder cannot contain the notes folder/i);
+  mkdirSync(path.join(s.root, "Notes/Topics"));
+  await s.call("save-settings", { topics: "Notes/Topics" });
+});
+
+test("a waiting lesson says when the tutor is writing", async t => {
+  const s = await setup(t);
+  s.busy.add(lesson.id);
+  assert.deepEqual((await s.call<{ busy: boolean }[]>("waiting")).map(row => row.busy), [true]);
 });

@@ -31,7 +31,7 @@ When a saved lesson continues, the button says **New parts to save**. Saving aga
 
 - Text already in a note. New parts are only added.
 - Existing topic pages, and any file outside the vault.
-- A note you moved or renamed is found again by its `LearnHarness` property, so keep that line.
+- A note you moved or renamed is found again by its `LearnHarness` property, so keep that line. It can be anywhere in the vault.
 
 Before adding to a note, a copy is kept in `<learning data>/core-plugin-data/save-to-obsidian/backups/`. Copies are not deleted automatically.
 

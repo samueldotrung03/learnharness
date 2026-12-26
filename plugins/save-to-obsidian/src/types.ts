@@ -25,6 +25,7 @@ export interface VaultIndex { notes: string[]; folders: string[]; topics: Topic[
 
 /** `notes` and `summary` hold everything saved so far, not only the last part. */
 export interface SaveRecord {
+  vault: string;
   path: string;
   title: string;
   covered: string[];
@@ -54,6 +55,7 @@ export interface OpenSave {
 export interface SaveRequest {
   sessionId: string;
   shape: Shape;
+  mode: OpenSave["mode"];
   title: string;
   folder: string;
   topics: string[];

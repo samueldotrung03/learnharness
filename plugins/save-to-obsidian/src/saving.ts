@@ -4,7 +4,7 @@ import { mkdir, open as openFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ChatRecord } from "learnharness-plugin-api";
 import { lessonParts } from "./lesson.ts";
-import { addedPart, createNote, fileTitle, freeTitle, insertPart, linkedTopics, nameKey, nameTaken, newNoteLines, topicLink } from "./note.ts";
+import { addedPart, createNote, fileTitle, freeTitle, insertPart, lessonIdOf, linkedTopics, nameKey, nameTaken, newNoteLines, referencesAt, topicLink } from "./note.ts";
 import { lessonState, type Pending, type State, type StateFile } from "./state.ts";
 import type { OpenSave, SaveRecord, SaveRequest, Settings, Shape, Topic, VaultIndex } from "./types.ts";
 import { VaultError, type Vault, type VaultCode } from "./vault.ts";
@@ -17,12 +17,13 @@ export interface Saving {
 }
 
 const WARNINGS = {
-  "old-note-may-exist": "Some notes could not be read, so an earlier note for this lesson may still exist.",
+  "old-note-may-exist": "An earlier note for this lesson may still exist.",
   "last-save-interrupted": "The last save may have been interrupted. Check the note in Obsidian before saving again.",
 };
 /** These refusals happen before anything is written. */
 const NOTHING_WRITTEN: VaultCode[] = ["exists", "changed", "not-found", "outside", "missing-vault"];
 const TRIES = 3;
+const GONE = "The note could no longer be found. Nothing was saved.";
 
 const isBlank = (text: string) => !text.trim();
 const isCode = (error: unknown, ...codes: VaultCode[]) => error instanceof VaultError && codes.includes(error.code);
@@ -31,7 +32,7 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
   getSession(id: string): ChatRecord | null; now(): Date }): Saving {
   const { vault, state } = deps;
   const queues = new Map<string, Promise<unknown>>();
-  /** Lessons whose old note was not found, though some notes were unreadable. */
+  /** Lessons whose old note was not found, though it may still exist. */
   const replacing = new Set<string>();
 
   function inOrder<T>(sessionId: string, job: () => Promise<T>): Promise<T> {
@@ -72,9 +73,18 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
       if (found.path) {
         file = found.path;
         outcome = await vault.settle(settings.vault, file, pending);
-      } else outcome = found.unreadable ? "unclear" : "untouched";
+      } else outcome = found.unreadable || pending.record.vault !== settings.vault ? "unclear" : "untouched";
     }
-    if (outcome === "saved") await setRecord(sessionId, { ...pending.record, path: file });
+    if (outcome === "unclear" && pending.kind === "create" && file) {
+      // The learner may have edited the note after it was written in full.
+      const text = await vault.read(settings.vault, file).then(note => note.text, () => "");
+      if (lessonIdOf(text) === sessionId && referencesAt(text) !== null) outcome = "saved";
+    }
+    if (outcome === "saved") {
+      await setRecord(sessionId, { ...pending.record, vault: settings.vault, path: file });
+      // The save already reported a problem. A page that still fails can be added from the next save.
+      if (pending.newTopics.length) await vault.read(settings.vault, settings.template).then(template => makeTopics(settings, pending.newTopics, template.text), () => {});
+    }
     else if (outcome === "untouched") await setPending(sessionId, null);
     return outcome !== "unclear";
   }
@@ -92,17 +102,22 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
     let record = current.lessons[sessionId]?.record ?? null;
     replacing.delete(sessionId);
     if (record) {
-      try { await vault.read(settings.vault, record.path); }
-      catch (error) {
-        if (!isCode(error, "not-found")) throw error;
+      const note = await vault.read(settings.vault, record.path).catch(error => {
+        if (isCode(error, "not-found")) return null;
+        throw error;
+      });
+      // Another note can have taken the old name, so the note itself must name this lesson.
+      if (!note || lessonIdOf(note.text) !== sessionId) {
         const found = await vault.find(settings.vault, settings.notes, sessionId);
         if (found.path) {
-          const moved = { ...record, path: found.path };
+          const moved = { ...record, vault: settings.vault, path: found.path };
           current = await state.change(value => { lessonState(value, sessionId).record = moved; });
           record = moved;
         } else {
+          // A note at the old place may be this one without its property, and another vault may still hold it.
+          const mayExist = found.unreadable || record.vault !== settings.vault || note && note.text.includes(`# ${record.title}`);
           record = null;
-          if (found.unreadable) { warning ||= "old-note-may-exist"; replacing.add(sessionId); }
+          if (mayExist) { warning ||= "old-note-may-exist"; replacing.add(sessionId); }
           else current = await state.change(value => { lessonState(value, sessionId).record = null; });
         }
       }
@@ -129,20 +144,31 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
     await setRecord(sessionId, pending.record);
   }
 
-  async function createLesson(chat: ChatRecord, request: SaveRequest, settings: Settings, index: VaultIndex, topics: Topic[], notes: string): Promise<string> {
+  /** Makes the pages that do not exist yet and names those that failed. */
+  async function makeTopics(settings: Settings, topics: Topic[], template: string): Promise<string[]> {
+    const failed: string[] = [];
+    for (const topic of topics) {
+      try { await vault.create(settings.vault, `${topic.path}.md`, template); }
+      catch (error) { if (!isCode(error, "exists")) failed.push(topic.name); }
+    }
+    return failed;
+  }
+
+  async function createLesson(chat: ChatRecord, request: SaveRequest, settings: Settings, index: VaultIndex, topics: Topic[], newTopics: Topic[], notes: string): Promise<string> {
     const title = request.title.replace(/\s+/g, " ").trim() || "Lesson", name = fileTitle(title);
     if (!index.folders.includes(request.folder)) throw new Error("Choose a folder inside the notes folder.");
     if (nameTaken(name, index.notes)) throw new Error(`Another note is already called "${name}". Try "${freeTitle(name, index.notes)}".`);
+    if (newTopics.some(topic => nameKey(topic.name) === nameKey(name))) throw new Error(`"${name}" is also a new topic. Remove that topic or use the title "${freeTitle(`${name} (lesson)`, index.notes)}".`);
     const now = deps.now(), file = [request.folder, `${name}.md`].filter(Boolean).join("/");
     const text = createNote({ lessonId: chat.id, title, createdAt: new Date(chat.createdAt), now, links: topics.map(topic => topicLink(topic, index.notes)), summary: request.summary, notes });
-    const record: SaveRecord = { path: file, title, covered: request.covered, notes, summary: request.summary.trim(), savedAt: now.toISOString() };
+    const record: SaveRecord = { vault: settings.vault, path: file, title, covered: request.covered, notes, summary: request.summary.trim(), savedAt: now.toISOString() };
     const before = createHash("sha256").digest("hex");
-    await write(chat.id, { kind: "create", path: file, before, size: 0, at: 0, tail: text, record }, () => vault.create(settings.vault, file, text));
+    await write(chat.id, { kind: "create", path: file, before, size: 0, at: 0, tail: text, record, newTopics }, () => vault.create(settings.vault, file, text));
     await state.change(value => { value.lastFolder = request.folder; });
     return file;
   }
 
-  async function addToLesson(old: SaveRecord, request: SaveRequest, settings: Settings, index: VaultIndex, topics: Topic[], notes: string): Promise<string> {
+  async function addToLesson(old: SaveRecord, request: SaveRequest, settings: Settings, index: VaultIndex, topics: Topic[], newTopics: Topic[], notes: string): Promise<string> {
     const now = deps.now();
     const record: SaveRecord = {
       ...old, covered: [...new Set([...old.covered, ...request.covered])], notes,
@@ -150,13 +176,14 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
     };
     for (let attempt = 1; ; attempt++) {
       const note = await vault.read(settings.vault, old.path);
+      if (lessonIdOf(note.text) !== request.sessionId) throw new Error(GONE);
       const linked = linkedTopics(note.text);
       const links = topics.filter(topic => !linked.has(nameKey(topic.name))).map(topic => topicLink(topic, index.notes));
       const { text, at } = insertPart(note.text, addedPart({ now, links, summary: request.summary, notes: newNoteLines(old.notes, notes) }));
       const tail = text.slice(at), start = Buffer.byteLength(note.text.slice(0, at));
       await backUp(request.sessionId, note.text, note.hash);
       try {
-        await write(request.sessionId, { kind: "append", path: old.path, before: note.hash, size: Buffer.byteLength(note.text), at: start, tail, record },
+        await write(request.sessionId, { kind: "append", path: old.path, before: note.hash, size: Buffer.byteLength(note.text), at: start, tail, record, newTopics },
           () => vault.insert(settings.vault, old.path, start, tail, note.hash));
         return old.path;
       } catch (error) { if (!isCode(error, "changed") || attempt === TRIES) throw error; }
@@ -196,6 +223,7 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
       if (request.covered.some(id => !known.has(id))) throw new Error("The lesson changed. Close this window and open it again.");
       const { state: { settings }, record, warning } = await locate(sessionId);
       if (warning && !request.confirmed) throw new Error(WARNINGS[warning]);
+      if (request.mode === "append" && !record) throw new Error(GONE);
       const index = await vault.index(settings), notes = await lessonNotes(sessionId);
       const topics = chooseTopics(request.topics, settings, index), added = topics.filter(topic => topic.isNew).map(({ topic }) => topic);
 
@@ -205,14 +233,8 @@ export function createSaving(deps: { vault: Vault; state: StateFile; dataDirecto
       if (taught && isBlank(request.summary)) throw new Error("The summary is empty.");
       const template = added.length ? (await vault.read(settings.vault, settings.template)).text : "";
       const all = topics.map(({ topic }) => topic);
-      const file = done ? record.path : record ? await addToLesson(record, request, settings, index, all, notes) : await createLesson(chat, request, settings, index, all, notes);
-
-      const failedTopics: string[] = [];
-      for (const topic of added) {
-        try { await vault.create(settings.vault, `${topic.path}.md`, template); }
-        catch (error) { if (!isCode(error, "exists")) failedTopics.push(topic.name); }
-      }
-      return { path: file, failedTopics };
+      const file = done ? record.path : record ? await addToLesson(record, request, settings, index, all, added, notes) : await createLesson(chat, request, settings, index, all, added, notes);
+      return { path: file, failedTopics: await makeTopics(settings, added, template) };
     }),
   };
 }

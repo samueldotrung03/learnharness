@@ -98,3 +98,13 @@ test("keeps only new note lines", () => {
   assert.equal(newNoteLines("a\nb", "a\nb"), "");
   assert.equal(newNoteLines("a", "a\n\n  new"), "  new");
 });
+
+test("skips References inside code in a note with Windows line endings", () => {
+  const note = "```\r\n# References\r\n```\r\n\r\n# References\r\nbook\r\n";
+  assert.equal(note.slice(insertPart(note, "## Added\n").at), "# References\r\nbook\r\n");
+});
+
+test("does not take code written on one line for an open code block", () => {
+  const note = "```x```\n\n# References\nbook\n";
+  assert.equal(note.slice(insertPart(note, "## Added\n").at), "# References\nbook\n");
+});

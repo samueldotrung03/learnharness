@@ -20,6 +20,7 @@ const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lh-save-to-o
 const data = path.join(home, "data"), vault = path.join(home, "vault"), auth = path.join(home, "auth.json");
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+const longFolder = "A folder with a very long name that cannot fit on one line of the save window at any width";
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const said = text => ({ type: "text", text }), call = (id, name, args) => ({ type: "toolCall", id, name, arguments: args });
 const assistant = (id, ...content) => ({ id, role: "assistant", api: "openai-completions", provider: "custom", model: "synthetic", usage, stopReason: "stop", timestamp: 2, content });
@@ -55,7 +56,7 @@ const ai = http.createServer((request, response) => {
 });
 
 try {
-  for (const folder of [path.join(data, "chats"), path.join(data, "core-plugin-data/session-notes"), ...["Study/Class", "Study/Books", "Topics", "Templates"].map(name => path.join(vault, name))]) fs.mkdirSync(folder, { recursive: true });
+  for (const folder of [path.join(data, "chats"), path.join(data, "core-plugin-data/session-notes"), ...["Study/Class", "Study/Books", `Study/${longFolder}`, "Topics", "Templates"].map(name => path.join(vault, name))]) fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(auth, "{}");
   fs.writeFileSync(path.join(vault, "Topics/Biology.md"), "bio\n");
   fs.writeFileSync(path.join(vault, "Topics/Graphs.md"), "graphs\n");
@@ -139,6 +140,16 @@ try {
     }
     await page.setViewport({ width: 1100, height: 800 });
   }
+  const focusName = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent.trim());
+  async function tabTo(name) {
+    const passed = [];
+    for (let i = 0; i < 25; i++) {
+      passed.push(await focusName());
+      if (passed.at(-1) === name) return;
+      await page.keyboard.press("Tab");
+    }
+    assert.fail(`Tab never reached ${name}, only ${passed.join(" | ")}`);
+  }
   const step = name => console.log(`· ${name}`);
 
   // Pictures switch between these two saved looks without reloading the page.
@@ -191,6 +202,8 @@ try {
   assert.deepEqual(await chips(), ["Biology", "Ion Channels new"]);
   await hasText("Your lesson notes will be added below it.");
   await hasText("Choose a folder.");
+  await chooseFolder(`Study/${longFolder}`);
+  await fitsEverywhere(windowSelector, "window-long-folder", 390);
   await chooseFolder("Study/Class");
   await picture("window");
   await fitsEverywhere(windowSelector, "window", 390);
@@ -212,9 +225,11 @@ try {
   writeChat("chat_one", "How neurons fire", [...lesson, assistant("more", said("Myelin insulates the axon."))], "2026-12-04T00:00:00.000Z");
   await goto("chat_one");
   await press("New parts to save");
+  // The only text field is disabled while the AI writes, so Tab must work from the first moment.
   await summaryIs("Myelin speeds up signals");
   await picture("window-again");
-  await press("Save", windowSelector);
+  await tabTo("Save");
+  await page.keyboard.press("Enter");
   await closed();
   const second = read("Study/Class/How neurons fire.md"), part = /## Added \d{4}-\d\d-\d\d\n\n- Myelin speeds up signals\.\n\n/;
   assert.match(second, part);
@@ -252,14 +267,17 @@ try {
   await page.evaluate(() => document.activeElement?.blur());
   await page.evaluate(mac => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "S", code: "KeyS", shiftKey: true, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true })), mod === "Meta");
   await summaryIs("passes a threshold");
-  const focusName = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent.trim());
-  const tabTo = async name => { for (let i = 0; i < 25; i++) { if (await focusName() === name) return; await page.keyboard.press("Tab"); } assert.fail(`Tab never reached ${name}`); };
   await tabTo("Folder");
+  await picture("focus-folder");
   await page.keyboard.press("Enter"); await delay(200);
   if (await page.$eval(`${windowSelector} [aria-label="Folder"]`, node => /Choose/.test(node.textContent))) { await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter"); }
   await tabTo("Remove Ion Channels");
   await page.keyboard.press("Enter");
   await tabTo("+ Add");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Search topics");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.textContent.trim() === "+ Add");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Search topics");
   await page.keyboard.type("gra");

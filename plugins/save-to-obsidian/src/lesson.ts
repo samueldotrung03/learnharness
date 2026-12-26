@@ -17,11 +17,15 @@ function calls(message: LhMessage) {
 }
 type Call = ReturnType<typeof calls>[number];
 
-function prose(message: LhMessage): string[] {
+/** Messages the app could not deliver. The tutor sends them again. */
+const undelivered = (messages: readonly LhMessage[]) =>
+  new Set(messages.flatMap(message => message.role === "toolResult" && message.toolName === "send_to_user" && message.isError ? [message.toolCallId] : []));
+
+function prose(message: LhMessage, lost: ReadonlySet<string>): string[] {
   if (message.role !== "assistant" || failed(message)) return [];
   return message.content.flatMap(block => {
     const said = block.type === "text" ? text(block.text)
-      : block.type === "toolCall" && block.name === "send_to_user" ? text(fields(block.arguments).message) : "";
+      : block.type === "toolCall" && block.name === "send_to_user" && message.stopReason !== "aborted" && !lost.has(block.id) ? text(fields(block.arguments).message) : "";
     return said ? [said] : [];
   });
 }
@@ -51,7 +55,8 @@ export function teachingStart(messages: readonly LhMessage[]): number | null {
 const startOf = (chat: ChatRecord, shape: Shape) => shape === "practice" ? 0 : teachingStart(chat.messages) ?? chat.messages.length;
 
 export function taughtIds(chat: ChatRecord, shape: Shape): string[] {
-  return chat.messages.slice(startOf(chat, shape)).filter(message => prose(message).length).map(message => message.id);
+  const lost = undelivered(chat.messages);
+  return chat.messages.slice(startOf(chat, shape)).filter(message => prose(message, lost).length).map(message => message.id);
 }
 
 export function lessonStatus(chat: ChatRecord, shape: Shape, record: SaveRecord | null): Status {
@@ -77,7 +82,7 @@ function answer(details: Fields, call: Call | undefined): string[] {
 /** What the AI may read, in order. Answers and solutions appear only once the
  * learner has answered or the problem has ended. */
 export function lessonParts(chat: ChatRecord, shape: Shape, covered: readonly string[]): { text: string; ids: string[] }[] {
-  const old = new Set(covered), asked = new Map<string, Call>();
+  const old = new Set(covered), lost = undelivered(chat.messages), asked = new Map<string, Call>();
   const parts: { text: string; ids: string[] }[] = [];
   const add = (id: string, lines: string[]) => { if (lines.length && !old.has(id)) parts.push({ text: lines.join("\n"), ids: [id] }); };
   let problem: Fields = {};
@@ -86,7 +91,7 @@ export function lessonParts(chat: ChatRecord, shape: Shape, covered: readonly st
       const said = typeof message.content === "string" ? message.content : message.content.map(block => block.type === "text" ? block.text : "").join("\n");
       add(message.id, line("Learner", said));
     } else if (message.role === "assistant") {
-      const lines = prose(message).map(said => `Tutor: ${said}`);
+      const lines = prose(message, lost).map(said => `Tutor: ${said}`);
       for (const call of calls(message)) {
         asked.set(call.id, call);
         if (questionTools.has(call.name) || call.plugin) lines.push(...line("Question", call.args.question));

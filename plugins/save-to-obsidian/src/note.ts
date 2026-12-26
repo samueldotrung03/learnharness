@@ -37,6 +37,12 @@ export function linkedTopics(note: string): Set<string> {
   return new Set([...note.matchAll(/\[\[([^\]|#]+)/g)].map(match => nameKey(baseName(match[1]!.trim()))));
 }
 
+/** The lesson a note was saved from, as its properties say. */
+export function lessonIdOf(note: string): string | null {
+  const properties = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(note)?.[1] ?? "";
+  return /^LearnHarness:[ \t]*(["']?)([^"'\r\n]*?)\1[ \t]*\r?$/m.exec(properties)?.[2] ?? null;
+}
+
 export function newNoteLines(before: string, now: string): string {
   const old = new Map<string, number>();
   for (const line of before.split(/\r?\n/)) old.set(line, (old.get(line) ?? 0) + 1);
@@ -76,10 +82,10 @@ export function addedPart(o: { now: Date; links: string[]; summary: string; note
 }
 
 /** Character index of the last `# References` heading outside code fences. */
-function referencesAt(note: string): number | null {
+export function referencesAt(note: string): number | null {
   let fence = "", found: number | null = null, offset = 0;
   for (const line of note.split("\n")) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const marker = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
     if (fence) {
       if (marker && marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && isBlank(marker[2]!)) fence = "";
     } else if (marker) fence = marker[1]!;

@@ -37,7 +37,10 @@ function readReply(text: string): Reply | null {
   const { summary, topics } = (value ?? {}) as Record<string, unknown>;
   if (typeof summary !== "string" || !summary.trim()) return null;
   const math = summary.replace(/\f/g, "\\f").replace(/[\b]/g, "\\b").replace(/\r(?!\n)/g, "\\r").replace(/(?<!^[\t ]*)\t(?=[a-z])/gm, "\\t");
-  return { summary: math.trim(), topics: Array.isArray(topics) ? topics.filter(topic => typeof topic === "string") : [] };
+  // "\nabla" reads as a line break and "abla". Only command names that are not words are restored.
+  const repaired = math.replace(/\$\$[\s\S]+?\$\$|\$[^$]+\$/g, span => span.replace(/\n(?=(?:abla|eq|eg|exists|leq|geq|mid|parallel|subseteq|supseteq|earrow|warrow|rightarrow|leftarrow)(?![a-z]))/g, "\\n")
+    .replace(span.startsWith("$$") ? /(?!)/g : /\n(?=(?:u|e|i|ot|otin|less|ormalsize)(?![a-z]))/g, "\\n"));
+  return { summary: repaired.trim(), topics: Array.isArray(topics) ? topics.filter(topic => typeof topic === "string") : [] };
 }
 
 /** Breaks a text at paragraphs, and inside one only when it is too long itself. */

@@ -1,9 +1,10 @@
 import type { PluginStorage } from "learnharness-plugin-api";
-import type { SaveRecord, Settings } from "./types.ts";
+import type { SaveRecord, Settings, Topic } from "./types.ts";
 
 /** A write that has started. `before` is the old note's hash, `size` its length
- * in bytes, and `tail` everything written from byte `at` to the end. */
-export interface Pending { kind: "create" | "append"; path: string; before: string; size: number; at: number; tail: string; record: SaveRecord }
+ * in bytes, and `tail` everything written from byte `at` to the end. `newTopics` are the
+ * topic pages to make once the note is written. */
+export interface Pending { kind: "create" | "append"; path: string; before: string; size: number; at: number; tail: string; record: SaveRecord; newTopics: Topic[] }
 /** `skipped` is the last taught message when the learner chose Skip. */
 export interface LessonState { record: SaveRecord | null; skipped: string | null; pending: Pending | null }
 export interface State { version: 1; settings: Settings; lastFolder: string; lessons: Record<string, LessonState> }

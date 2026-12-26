@@ -60,6 +60,12 @@ test("starts over when the note appeared or disappeared meanwhile", () => {
   assert.equal(s.cancelled.length, 1);
 });
 
+test("a kept draft forgets a folder that is gone", () => {
+  const s = setup();
+  s.start().folder = "Notes/Gone";
+  assert.equal(s.start().folder, "");
+});
+
 test("a failed summary can be tried again", async () => {
   const s = setup();
   const draft = s.start();

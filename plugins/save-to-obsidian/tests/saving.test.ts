@@ -26,7 +26,7 @@ async function setup(t: TestContext) {
   await state.change(value => { value.settings = made.settings; });
   const ids = () => lessonParts(chat, "teaching", []).flatMap(part => part.ids);
   const request = (extra: Partial<SaveRequest> = {}): SaveRequest => ({
-    sessionId: chat.id, shape: "teaching", title: "How neurons fire", folder: "Notes/Class", topics: ["biology"],
+    sessionId: chat.id, shape: "teaching", mode: "create", title: "How neurons fire", folder: "Notes/Class", topics: ["biology"],
     summary: "- A neuron fires past a threshold.", covered: ids(), confirmed: false, ...extra,
   });
   const file = (name: string) => path.join(made.root, name);
@@ -288,4 +288,79 @@ test("reads the notes the Session Notes add-on saves", async t => {
   await handlers.get("save-note")!({ sessionId: s.chat.id, text: "from the panel", expected: null });
   await stop();
   assert.equal((await s.saving.open(s.chat.id, "teaching")).hasNotes, true);
+});
+
+test("never adds to another note that took the old name", async t => {
+  const s = await setup(t);
+  await s.saving.save(s.request());
+  renameSync(s.file(NOTE), s.file("Notes/Books/Spikes.md"));
+  s.put(NOTE, "MY OWN NOTE\n");
+  s.teach("more", "Myelin.");
+  assert.equal((await s.saving.open(s.chat.id, "teaching")).title, "Spikes");
+  assert.equal((await s.saving.save(s.request({ mode: "append", summary: "- Myelin." }))).path, "Notes/Books/Spikes.md");
+  assert.equal(s.text(NOTE), "MY OWN NOTE\n");
+
+  rmSync(s.file("Notes/Books/Spikes.md"));
+  s.teach("again", "Axons.");
+  const open = await s.saving.open(s.chat.id, "teaching");
+  assert.deepEqual([open.mode, open.title], ["create", "How neurons fire (lesson)"]);
+  assert.equal(s.text(NOTE), "MY OWN NOTE\n");
+});
+
+test("asks when the note lost the line that names its lesson", async t => {
+  const s = await setup(t);
+  await s.saving.save(s.request());
+  s.put(NOTE, s.text(NOTE).replace(/^LearnHarness:.*\n/m, ""));
+  s.teach("more", "Myelin.");
+  assert.deepEqual([(await s.saving.open(s.chat.id, "teaching")).warning, !!await s.record()], ["old-note-may-exist", true]);
+});
+
+test("finds a note moved out of the notes folder", async t => {
+  const s = await setup(t);
+  await s.saving.save(s.request());
+  mkdirSync(s.file("Archive"));
+  renameSync(s.file(NOTE), s.file("Archive/Neurons.md"));
+  assert.equal((await s.saving.open(s.chat.id, "teaching")).mode, "append");
+});
+
+test("keeps the record while another vault is chosen", async t => {
+  const s = await setup(t);
+  await s.saving.save(s.request());
+  const other = path.join(s.home, "other");
+  for (const folder of ["Notes", "Topics"]) mkdirSync(path.join(other, folder), { recursive: true });
+  await s.state.change(value => { value.settings.vault = other; });
+  const open = await s.saving.open(s.chat.id, "teaching");
+  assert.deepEqual([open.mode, open.warning], ["create", "old-note-may-exist"]);
+  await s.state.change(value => { value.settings.vault = s.root; });
+  assert.deepEqual([(await s.saving.open(s.chat.id, "teaching")).nothingNew, (await s.record())!.path], [true, NOTE]);
+});
+
+test("refuses a title that is also a new topic", async t => {
+  const s = await setup(t);
+  const before = files(s.root);
+  await assert.rejects(s.saving.save(s.request({ title: "Ion Channels", topics: ["ion channels"] })), /also a new topic.*Ion Channels \(lesson\)/);
+  assert.deepEqual(files(s.root), before);
+  await s.saving.save(s.request());
+  s.teach("more", "Myelin.");
+  await s.saving.save(s.request({ mode: "append", topics: ["How neurons fire"], summary: "- Myelin." }));
+  assert.match(s.text(NOTE), /Tag: \[\[Topics\/How neurons fire\]\]/);
+});
+
+test("recognizes a finished first save after the note was edited, and makes its topic pages", async t => {
+  const s = await setup(t);
+  const pending = await s.interrupt({ topics: ["Ion Channels"] });
+  s.put(NOTE, pending.tail.replace("threshold", "threshold, my edit"));
+  const open = await s.saving.open(s.chat.id, "teaching");
+  assert.deepEqual([open.mode, open.warning, open.nothingNew], ["append", "", true]);
+  assert.match(s.text(NOTE), /my edit/);
+  assert.equal(s.text("Topics/Ion Channels.md"), s.text("Templates/Topic.md"));
+});
+
+test("does not write a part alone when the note was deleted while the window was open", async t => {
+  const s = await setup(t);
+  await s.saving.save(s.request());
+  s.teach("more", "Myelin.");
+  rmSync(s.file(NOTE));
+  await assert.rejects(s.saving.save(s.request({ mode: "append", summary: "- Myelin." })), /could no longer be found/);
+  assert.equal(existsSync(s.file(NOTE)), false);
 });

@@ -5,7 +5,7 @@ import { phaseAt3Lh } from "../../../src/core/phases.ts";
 import { lessonParts, lessonStatus, taughtIds, teachingStart } from "../src/lesson.ts";
 import { assistant, call, chat, lesson, result, said, side, user } from "./fixtures.ts";
 
-const record = (covered: string[]) => ({ path: "a.md", title: "a", covered, notes: "", summary: "", savedAt: "" });
+const record = (covered: string[]) => ({ vault: "/v", path: "a.md", title: "a", covered, notes: "", summary: "", savedAt: "" });
 const allText = (value: ChatRecord, shape: "teaching" | "practice" = "teaching") => lessonParts(value, shape, []).map(part => part.text).join("\n");
 const add = (value: ChatRecord, ...messages: LhMessage[]) => ({ ...value, messages: [...value.messages, ...messages] });
 
@@ -102,4 +102,11 @@ test("never includes thinking, failed replies, other tools or unfinished side an
   ), sideChats: [side([["x", "user", "Hm?"], ["y", "assistant", "HALF_ANSWER", { pending: true }], ["z", "assistant", "BROKEN", { error: "no" }]])] };
   assert.doesNotMatch(allText(noisy), /SECRET|FAILED_REPLY|HALF_ANSWER|BROKEN/);
   assert.ok(!taughtIds(noisy, "teaching").includes("failed"));
+});
+
+test("a message that never reached the learner is not taught", () => {
+  const base = chat([assistant("a", said("Hello."))]);
+  const lost = [assistant("lost", { type: "toolCall", id: "s1", name: "send_to_user", arguments: { message: "Never seen." } }),
+    { ...result("lost-result", "s1", "send_to_user", {}), isError: true }] as typeof base.messages;
+  assert.deepEqual(taughtIds({ ...base, messages: [...base.messages, ...lost] }, "practice"), ["a"]);
 });

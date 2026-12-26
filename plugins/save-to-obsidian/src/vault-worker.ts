@@ -82,7 +82,7 @@ const operations: Record<string, (root: string, request: Request) => unknown> = 
   head(root, { path: file }) {
     const handle = openNote(root, file, fs.constants.O_RDONLY);
     try {
-      const bytes = Buffer.alloc(4096);
+      const bytes = Buffer.alloc(65_536);
       return bytes.toString("utf8", 0, fs.readSync(handle, bytes, 0, bytes.length, 0));
     } finally { fs.closeSync(handle); }
   },

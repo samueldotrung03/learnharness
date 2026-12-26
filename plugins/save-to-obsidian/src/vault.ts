@@ -1,4 +1,5 @@
 import { fork, type ChildProcess } from "node:child_process";
+import { lessonIdOf } from "./note.ts";
 import type { Settings, VaultIndex } from "./types.ts";
 
 export type VaultCode = "missing-vault" | "outside" | "timeout" | "unreadable" | "exists" | "changed" | "not-found";
@@ -103,15 +104,13 @@ export function openVault(workerFile: string, limits = { file: 5_000, search: 60
     settle: (vault, path, { at, size, tail, before }) => ask("settle", { vault, path, at, size, text: tail, hash: before }),
     async find(vault, folder, lessonId) {
       const deadline = Date.now() + limits.search;
-      const { files } = await list(vault, folder);
+      const { files } = await list(vault, ""), inFolder = (file: string) => file.startsWith(`${folder}/`);
       let unreadable = 0;
-      for (const path of files) {
+      for (const path of [...files.filter(inFolder), ...files.filter(file => !inFolder(file))]) {
         const left = deadline - Date.now();
         if (left <= 0) { unreadable++; continue; }
         try {
-          const head = await ask<string>("head", { vault, path }, Math.min(left, limits.file));
-          const properties = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(head)?.[1] ?? "";
-          if (properties.split(/\r?\n/).some(line => /^LearnHarness:\s*(.*?)\s*$/.exec(line)?.[1]?.replace(/^(["'])(.*)\1$/, "$2") === lessonId)) return { path, unreadable };
+          if (lessonIdOf(await ask<string>("head", { vault, path }, Math.min(left, limits.file))) === lessonId) return { path, unreadable };
         } catch (error) {
           if (!(error instanceof VaultError) || error.code === "missing-vault") throw error;
           if (error.code !== "not-found") unreadable++;

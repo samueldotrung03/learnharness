@@ -105,3 +105,8 @@ test("stops when cancelled", async () => {
 test("offers only models that can answer", () => {
   assert.deepEqual(modelOptions(catalog()), [{ value: JSON.stringify(model), label: "Model M (custom)" }]);
 });
+
+test("keeps math commands that start with n", async () => {
+  const { run } = fake(['{"summary": "- $\\nabla f \\neq \\nu$\\n- next $$\\nabla g$$\\n- not math", "topics": []}'.replaceAll("\\\\", "\\")]);
+  assert.equal((await run()).summary, "- $\\nabla f \\neq \\nu$\n- next $$\\nabla g$$\n- not math");
+});

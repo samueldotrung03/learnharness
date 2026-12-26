@@ -63,7 +63,10 @@ export function createDrafts(calls: { suggest(sessionId: string, shape: Shape, r
   return {
     start(sessionId, shape, open) {
       const existing = drafts.get(sessionId);
-      if (existing?.draft.mode === open.mode) return existing.draft;
+      if (existing?.draft.mode === open.mode) {
+        if (!open.folders.includes(existing.draft.folder)) existing.draft.folder = open.folder;
+        return existing.draft;
+      }
       discard(sessionId);
       const entry = create(sessionId, shape, open);
       drafts.set(sessionId, entry);

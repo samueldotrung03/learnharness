@@ -2,7 +2,7 @@ import type { PluginFrontendContext } from "learnharness-plugin-api";
 import { shortDate } from "./choices.ts";
 import { element, messageOf } from "./dom.ts";
 
-interface Waiting { sessionId: string; title: string; status: "unsaved" | "new"; savedAt: string | null }
+interface Waiting { sessionId: string; title: string; status: "unsaved" | "new"; savedAt: string | null; busy: boolean }
 
 export function mountList(ctx: PluginFrontendContext, container: HTMLElement, signal: AbortSignal, onChange: (listener: () => void) => () => void, save: (sessionId: string) => void): () => void {
   const root = element("div", "list"), body = element("div");
@@ -39,7 +39,7 @@ export function mountList(ctx: PluginFrontendContext, container: HTMLElement, si
           try { await ctx.call("skip", { sessionId: lesson.sessionId }); await refresh(); }
           catch (error) { if (!signal.aborted) showProblem(messageOf(error)); }
         } }, { signal: life });
-        ctx.ui.mountButton(actions, { label: "Save", variant: "outline", size: "sm", title: `Save "${lesson.title}"`, onClick: () => save(lesson.sessionId) }, { signal: life });
+        ctx.ui.mountButton(actions, { label: "Save", variant: "outline", size: "sm", disabled: lesson.busy, title: lesson.busy ? "Available when the tutor finishes writing" : `Save "${lesson.title}"`, onClick: () => save(lesson.sessionId) }, { signal: life });
       }
     } catch (error) { if (!signal.aborted && turn === latest) showProblem(messageOf(error)); }
   }

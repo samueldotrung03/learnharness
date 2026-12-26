@@ -106,3 +106,11 @@ test("stops a stuck read without freezing, then keeps working", async t => {
   assert.ok(ticks >= 8, `the timer ran ${ticks} times`);
   assert.equal((await next).text, "bio\n");
 });
+
+test("finds a note moved out of the notes folder, and one with long properties", async t => {
+  const { root, write, vault } = makeVault(t);
+  write("Archive/Old.md", `---\naliases: ${"x".repeat(9000)}\nLearnHarness: "chat_1"\n---\nbody`);
+  assert.deepEqual(await vault.find(root, "Notes", "chat_1"), { path: "Archive/Old.md", unreadable: 0 });
+  write("Notes/Copy.md", "---\nLearnHarness: chat_1\n---\n");
+  assert.equal((await vault.find(root, "Notes", "chat_1")).path, "Notes/Copy.md", "the notes folder comes first");
+});
